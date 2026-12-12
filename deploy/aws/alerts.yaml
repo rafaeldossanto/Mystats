@@ -67,6 +67,68 @@ Resources:
                   - !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-cpu'
                   - !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-surplus'
                   - !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-charged'
+  # Use fixed messages so that no finding payload, IP or application data reaches email.
+  EventPublisher:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: events.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                aws:SourceArn:
+                  - !Sub
+                    - 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/mystats-crypto-${Id}'
+                    - Id: !Select [2, !Split ['/', !Ref AWS::StackId]]
+                  - !Sub
+                    - 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/mystats-running-${Id}'
+                    - Id: !Select [2, !Split ['/', !Ref AWS::StackId]]
+      Policies:
+        - PolicyName: NotifyOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref Alerts
+  CryptoActivity:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Join ['-', [mystats-crypto, !Select [2, !Split ['/', !Ref AWS::StackId]]]]
+      EventPattern:
+        source: [aws.guardduty]
+        detail-type: [GuardDuty Finding]
+        detail:
+          type:
+            - prefix: 'CryptoCurrency:'
+            - wildcard: '*Bitcoin*'
+            - wildcard: '*CryptoMining*'
+      Targets:
+        - Id: NotifyCrypto
+          Arn: !Ref Alerts
+          RoleArn: !GetAtt EventPublisher.Arn
+          Input: '"Mystats - GuardDuty reported possible cryptocurrency activity. Check the regional GuardDuty console immediately."'
+  OtherInstanceRunning:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Join ['-', [mystats-running, !Select [2, !Split ['/', !Ref AWS::StackId]]]]
+      EventPattern:
+        source: [aws.ec2]
+        detail-type: [EC2 Instance State-change Notification]
+        detail:
+          state: [running]
+          instance-id:
+            - anything-but: !Ref InstanceId
+      Targets:
+        - Id: NotifyRunning
+          Arn: !Ref Alerts
+          RoleArn: !GetAtt EventPublisher.Arn
+          Input: '"Mystats - Another EC2 instance entered the running state. Verify that it was expected in this account and region."'
   SustainedCPU:
     Type: AWS::CloudWatch::Alarm
     DependsOn: AlarmPublishPolicy
