@@ -16,6 +16,8 @@ services:
       MYSTATS_MONGO_URI: mongodb://${MYSTATS_MONGO_USER:-${ALLSTATS_MONGO_USER:-${COCKPIT_MONGO_USER:?Set MYSTATS_MONGO_USER in .env}}}:${MYSTATS_MONGO_PASSWORD:-${ALLSTATS_MONGO_PASSWORD:-${COCKPIT_MONGO_PASSWORD:?Set MYSTATS_MONGO_PASSWORD in .env}}}@mongo:27017/?authSource=admin
       MYSTATS_DATA_KEY: ${MYSTATS_DATA_KEY:-${ALLSTATS_DATA_KEY:-${COCKPIT_DATA_KEY:?Set MYSTATS_DATA_KEY in .env (see Docs/MCP.md)}}}
       MYSTATS_MCP_TOKEN_SHA256: ${MYSTATS_MCP_TOKEN_SHA256:-${ALLSTATS_MCP_TOKEN_SHA256:-${COCKPIT_MCP_TOKEN_SHA256:?Set MYSTATS_MCP_TOKEN_SHA256 in .env (see Docs/MCP.md)}}}
+      MYSTATS_MCP_TOOLS: ${MYSTATS_MCP_TOOLS:-}
+      MYSTATS_MCP_CLIENTS: ${MYSTATS_MCP_CLIENTS:-}
       # Empty means the default database (mystats). The app's database keeps the name it got under a former name: set it to
       # allstats or cockpit for data created when the app was called so (the databaseName of the app's settings.json).
       MYSTATS_DATABASE: ${MYSTATS_DATABASE:-${ALLSTATS_DATABASE:-}}

@@ -6,6 +6,14 @@ O `Mystats.Mcp` é um servidor [MCP](https://modelcontextprotocol.io) remoto e *
 - Liveness: `GET /healthz` responde `ok`, sem token e sem tocar no banco.
 - Qualquer outra rota responde 401 sem token e 404 com token.
 
+## Permissões por cliente
+
+**Mudança para instalações existentes.** O hash em `MYSTATS_MCP_TOKEN_SHA256` permite apenas consultar o estado das fontes por padrão. Defina as ferramentas necessárias em `MYSTATS_MCP_TOOLS`, por exemplo `mystats_status,ai_usage_summary`. O servidor usa a mesma lista para descoberta e execução. Os prompts e o guia são textos estáticos e podem mencionar ferramentas que o cliente não tem permissão para chamar.
+
+Para cada cliente adicional gere um token independente. Configure `MYSTATS_MCP_CLIENTS` com até 31 entradas no formato `<hash1>=finance_cashflow,mystats_status;<hash2>=ai_usage_summary`. Substitua os marcadores pelos hashes hexadecimais. Evite espaços e não inclua tokens em texto puro. Hashes repetidos, listas malformadas e curingas impedem a inicialização. Um nome desconhecido não concede acesso.
+
+Revise especialmente as ferramentas de várias áreas, como `mystats_overview`, e as que retornam detalhes pessoais, como `finance_transactions` e `health_points`. Recrie o contêiner após alterar permissões. Confira a lista de cada cliente e, ao revogar um token, confirme que o antigo é recusado.
+
 ## Ferramentas
 
 Todas são marcadas como somente leitura, não destrutivas, idempotentes e sem mundo aberto (`readOnlyHint`, `destructiveHint: false`, `idempotentHint`, `openWorldHint: false`), com título. As datas usam `yyyy-MM-dd`; sem datas, valem os últimos 30 dias. Um intervalo aceita no máximo 400 dias, e as listas devolvem no máximo 1000 itens, avisando com `truncated: true` quando cortam. Várias aceitam `month` (`yyyy-MM`) no lugar de `from`/`to`; o mês atual vai até hoje. Um campo que não decifra volta `null`, com `decrypt_error: true`.
@@ -117,11 +125,14 @@ PowerShell, que põe o token na área de transferência (cole-o no gerenciador d
 $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $token = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_'); $token | Set-Clipboard; "sha256: " + (-join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($token)) | ForEach-Object { $_.ToString('x2') })); Remove-Variable token
 ```
 
-bash, que mostra os dois:
+No Linux, gere o token no gerenciador de senhas e calcule o hash sem exibir o token ou gravá-lo no histórico.
 
-```bash
-token=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '='); echo "token:  $token"; printf '%s' "$token" | sha256sum | cut -d' ' -f1 | sed 's/^/sha256: /'
-```
+~~~bash
+read -rsp 'Token do gerenciador de senhas: ' token
+echo
+printf '%s' "$token" | sha256sum | cut -d' ' -f1
+unset token
+~~~
 
 Guarde o token no gerenciador de senhas. Para trocar, gere outro, ponha o hash novo no servidor e **reinicie o MCP**: ele lê o hash só ao subir, então o token antigo vale até o reinício. Na EC2, `sudo mystats up mcp` recria o contêiner, e `sudo mystats check-token` confere qual token o servidor aceita (`Docs/AWS.md`). Localmente, `docker compose -f compose.yaml -f compose.mcp.yaml up -d mcp`.
 

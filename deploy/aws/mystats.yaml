@@ -29,14 +29,14 @@ Parameters:
   McpAllowedCidr:
     Type: String
     Default: 160.79.104.0/21
-    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/(1[2-9]|2[0-9]|3[0-2])$'
     Description: >-
       First of the two ranges that reach HTTPS (443). The defaults are Anthropic's two outbound ranges, the addresses its
       MCP connectors call from (https://platform.claude.com/docs/en/api/ip-addresses).
   McpAllowedCidr2:
     Type: String
     Default: 153.61.208.0/20
-    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/(1[2-9]|2[0-9]|3[0-2])$'
     Description: Second range that reaches HTTPS (443), by default Anthropic's other outbound range.
   SecretPrefix:
     Type: String
@@ -46,6 +46,7 @@ Parameters:
   RepositoryUrl:
     Type: String
     Default: https://github.com/rafaeldossanto/Mystats.git
+    AllowedPattern: '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
     Description: Public Git repository the instance builds from.
   RepositoryCommit:
     Type: String
@@ -61,6 +62,13 @@ Resources:
     Properties:
       GroupDescription: Mystats - HTTPS only from the MCP clients, HTTP only for the certificate, no SSH
       VpcId: !Ref VpcId
+      # HTTPS for providers, SSM, package registries and ACME. HTTP for apt and Tailscale fallback.
+      # Tailscale also needs STUN and direct WireGuard peering. VPC DNS uses the Amazon resolver.
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: udp, FromPort: 3478, ToPort: 3478, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: udp, FromPort: 41641, ToPort: 41641, CidrIp: 0.0.0.0/0 }
       SecurityGroupIngress:
         - Description: MCP over HTTPS, only from the first allowed range
           IpProtocol: tcp
@@ -116,6 +124,9 @@ Resources:
               - Sid: ReadSourceSecrets
                 Effect: Allow
                 Action: secretsmanager:GetSecretValue
+                Condition:
+                  StringEquals:
+                    secretsmanager:VersionStage: AWSCURRENT
                 Resource:
                   - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}PluggyClientId-??????
                   - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}PluggyClientSecret-??????
@@ -143,6 +154,8 @@ Resources:
     Properties:
       ImageId: !Ref ImageId
       InstanceType: !Ref InstanceType
+      CreditSpecification:
+        CPUCredits: standard
       IamInstanceProfile: !Ref InstanceProfile
       SubnetId: !Ref SubnetId
       SecurityGroupIds: [!Ref SecurityGroup]

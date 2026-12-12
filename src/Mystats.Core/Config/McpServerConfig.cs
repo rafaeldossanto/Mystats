@@ -31,6 +31,29 @@ public sealed record McpServerConfig
     /// <summary>The default rate limit.</summary>
     public const int DefaultRequestsPerMinute = 120;
 
+    public const string ToolsVariable = "MYSTATS_MCP_TOOLS";
+    public const string ClientsVariable = "MYSTATS_MCP_CLIENTS";
+    public sealed record Client(byte[] Hash, IReadOnlySet<string> Tools);
+
+    public IReadOnlySet<string> Tools { get; init; } = ParseTools(null);
+    public IReadOnlyList<Client> AdditionalClients { get; init; } = [];
+
+    private static HashSet<string> ParseTools(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return ["mystats_status"];
+        }
+
+        string[] tools = value.Split(',', StringSplitOptions.TrimEntries);
+        if (tools.Any(name => name.Length is 0 or > 64 || !name.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_')))
+        {
+            throw new MystatsConfigurationException("Invalid MCP tool list. Specify exact tool names separated by commas.");
+        }
+
+        return tools.ToHashSet(StringComparer.Ordinal);
+    }
+
     private const int HashBytes = 32;
 
     /// <summary>The SHA-256 of the bearer token (32 bytes).</summary>
@@ -79,7 +102,33 @@ public sealed record McpServerConfig
             throw new MystatsConfigurationException($"{RequestsPerMinuteVariable} must be a whole number from 1 to 10000.");
         }
 
-        return new McpServerConfig { TokenHash = hash, TrustProxy = trustProxy, TrustedProxies = proxies, RequestsPerMinute = perMinute };
+        var clients = new List<Client>();
+        string? extra = environment.Get(ClientsVariable);
+        if (!string.IsNullOrWhiteSpace(extra))
+        {
+            var hashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { hashText };
+            foreach (string pair in extra.Split(';', StringSplitOptions.TrimEntries))
+            {
+                string[] parts = pair.Split('=', 2, StringSplitOptions.TrimEntries);
+                if (parts.Length != 2 || parts[0].Length != HashBytes * 2 || !parts[0].All(char.IsAsciiHexDigit)
+                    || parts[1].Length == 0 || !hashes.Add(parts[0]) || clients.Count >= 31)
+                {
+                    throw new MystatsConfigurationException($"Invalid or duplicate client in {ClientsVariable}.");
+                }
+
+                clients.Add(new Client(Convert.FromHexString(parts[0]), ParseTools(parts[1])));
+            }
+        }
+
+        return new McpServerConfig
+        {
+            TokenHash = hash,
+            Tools = ParseTools(environment.Get(ToolsVariable)),
+            AdditionalClients = clients,
+            TrustProxy = trustProxy,
+            TrustedProxies = proxies,
+            RequestsPerMinute = perMinute,
+        };
     }
 
     // A single address becomes a one-address network. Loose forms that IPAddress also accepts ("10" for 0.0.0.10) are refused.

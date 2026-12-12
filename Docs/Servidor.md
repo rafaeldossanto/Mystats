@@ -43,6 +43,8 @@ O worker lê um `settings.json` no mesmo formato do app (`%APPDATA%\Mystats\sett
 
 Cada segredo é um secret com o nome `mystats/<Chave>`, com o valor em texto puro: `mystats/PluggyClientId`, `mystats/StravaRefreshToken`, `mystats/DataKey` etc. A connection string do Mongo não vai para lá: o servidor tem a dele.
 
+O worker solicita apenas AWSCURRENT. Um marcador de exclusão interrompe o uso atual, mas versões antigas podem continuar armazenadas. Se a revogação não for confirmada, retire a permissão no provedor.
+
 O worker lê com cache de 5 minutos e grava uma versão nova quando o Google ou o Strava trocam o refresh token. Para apagar, ele grava uma marca que vale como "vazio", em vez de excluir o secret, que a AWS deixaria bloqueado por dias.
 
 Permissões IAM:
@@ -95,7 +97,7 @@ No modo "Coleta no servidor", o login que vale é o do servidor: o refresh token
 3. Ele revoga o acesso no provedor (Google: `revoke`; Strava: `deauthorize`), apaga o refresh token no Secrets Manager (a marca de "vazio") e confere que o cofre não tem mais o token. Depois grava o resultado: `Revoked` (apagado e revogado), `Deleted` (apagado, mas o provedor não confirmou), `NothingStored` (não havia login) ou `Failed` (o token continua lá). O log diz só a fonte e o resultado.
 4. O app lê o resultado a cada 2 segundos, por até 2 minutos. Depois apaga a cópia do PC, revoga também com ela e só então mostra a mensagem, que diz só o que foi confirmado. Se ninguém confirmou a revogação, ou se o servidor não conseguiu apagar ou não respondeu, a mensagem fica em vermelho e diz onde tirar o acesso à mão: `myaccount.google.com/connections` ou `strava.com/settings/apps`. Um pedido sem resposta continua no banco, e o worker o atende quando puder.
 
-Para voltar a coletar, entre de novo pelo app e copie só aquela chave: `seed-secrets --only GoogleRefreshToken` (ou `StravaRefreshToken`). Depois de sair, a AWS guarda só a marca de vazio, então não precisa de `--overwrite`.
+Para voltar a coletar, entre de novo pelo app e copie só aquela chave: `seed-secrets --only GoogleRefreshToken` (ou `StravaRefreshToken`). Depois de sair, a versão atual contém a marca de vazio. As versões anteriores podem permanecer no cofre. Para gravar de novo, não precisa de `--overwrite`.
 
 ## Saúde do worker
 

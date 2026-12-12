@@ -8,6 +8,10 @@ x-edge-proxy-ip: &edge-proxy-ip 10.250.89.2
 
 services:
   mongo:
+    cpus: 0.70
+    mem_limit: 800m
+    pids_limit: 256
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
     # Only MongoDB's files live on the data volume, the one with daily snapshots. Docker itself (images, and the
     # containers' settings, which hold their environment and so the data key and the passwords) stays on the root disk.
     volumes:
@@ -15,11 +19,15 @@ services:
     # For "mystats up", which creates or updates the services' users from inside this container.
     environment:
       MYSTATS_DATABASE: ${MYSTATS_DATABASE:-mystats}
-      MYSTATS_WORKER_MONGO_PASSWORD: ${MYSTATS_WORKER_MONGO_PASSWORD:?Set MYSTATS_WORKER_MONGO_PASSWORD in .env (see Docs/AWS.md)}
-      MYSTATS_MCP_MONGO_PASSWORD: ${MYSTATS_MCP_MONGO_PASSWORD:?Set MYSTATS_MCP_MONGO_PASSWORD in .env (see Docs/AWS.md)}
-      MYSTATS_APP_MONGO_PASSWORD: ${MYSTATS_APP_MONGO_PASSWORD:?Set MYSTATS_APP_MONGO_PASSWORD in .env (see Docs/AWS.md)}
 
   mcp:
+    cpus: 0.50
+    mem_limit: 416m
+    pids_limit: 128
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=32m"]
+    cap_drop: [ALL]
     networks: [default, edge]
     environment:
       MYSTATS_MONGO_URI: mongodb://mystats-mcp:${MYSTATS_MCP_MONGO_PASSWORD:?Set MYSTATS_MCP_MONGO_PASSWORD in .env (see Docs/AWS.md)}@mongo:27017/?authSource=admin
@@ -28,6 +36,13 @@ services:
       MYSTATS_MCP_TRUSTED_PROXIES: *edge-proxy-ip
 
   worker:
+    cpus: 0.50
+    mem_limit: 480m
+    pids_limit: 128
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=32m"]
+    cap_drop: [ALL]
     # The host network is the only way to reach the instance metadata (IMDSv2, hop limit 1), so the worker is the only
     # container that gets the instance role and its secrets. It reaches MongoDB on 127.0.0.1.
     network_mode: host
@@ -36,6 +51,14 @@ services:
       MYSTATS_VAULT: aws
 
   caddy:
+    cpus: 0.25
+    mem_limit: 128m
+    pids_limit: 96
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=32m"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
     # Pinned by digest, as every image: a tag can be moved to other content.
     image: caddy:2@sha256:05d7be1eb161002c57802c6e55758fb833decec4de0ad085a91306d42c7dba41
     restart: unless-stopped
@@ -44,8 +67,9 @@ services:
         condition: service_healthy
     environment:
       MYSTATS_MCP_HOST: ${MYSTATS_MCP_HOST:?Set MYSTATS_MCP_HOST in .env (see Docs/AWS.md)}
-    # Only on the edge network: Caddy reaches the MCP server and nothing else (not MongoDB).
+    # Caddy reaches the MCP on the internal edge and ACME over its own uplink.
     networks:
+      public:
       edge:
         ipv4_address: *edge-proxy-ip
     ports:
@@ -57,8 +81,14 @@ services:
       - caddy-config:/config
 
 networks:
+  default:
+    name: mystats-backend
+    driver_opts:
+      com.docker.network.bridge.name: br-mystats
+  public:
   # Caddy and the MCP server. Other containers get addresses from ip_range only, which keeps Caddy's address free.
   edge:
+    internal: true
     ipam:
       config:
         - subnet: 10.250.89.0/29
