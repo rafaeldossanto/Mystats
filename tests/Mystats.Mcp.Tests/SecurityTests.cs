@@ -12,6 +12,61 @@ namespace Mystats.Mcp.Tests;
 public sealed class SecurityTests(MongoFixture mongo)
 {
     [Fact]
+    public async Task Tokens_have_independent_tool_lists_and_direct_calls_are_checked()
+    {
+        await using McpHost host = await new McpHost(mongo).InitializedAsync();
+        string extra = Guid.NewGuid().ToString("N");
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(extra)));
+        HttpClient client = host.StartServer(new()
+        {
+            [McpServerConfig.ToolsVariable] = "",
+            [McpServerConfig.ClientsVariable] = hash + "=ai_usage_summary",
+        });
+
+        async Task<JsonElement> Rpc(string token, string method, string? name = null)
+        {
+            using var response = await client.SendAsync(McpHost.Rpc(method, name is null ? null : new { name, arguments = new { } }, token),
+                TestContext.Current.CancellationToken);
+            response.EnsureSuccessStatusCode();
+            string body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            string json = body.TrimStart().StartsWith('{') ? body : body.Split('\n').Single(s => s.StartsWith("data:", StringComparison.Ordinal))[5..];
+            return JsonSerializer.Deserialize<JsonElement>(json);
+        }
+
+        foreach (var (token, allowed, denied) in new[]
+        {
+            (McpHost.Token, "mystats_status", "ai_usage_summary"),
+            (extra, "ai_usage_summary", "mystats_status"),
+        })
+        {
+            var tools = (await Rpc(token, "tools/list")).GetProperty("result").GetProperty("tools");
+            Assert.Equal(allowed, Assert.Single(tools.EnumerateArray()).GetProperty("name").GetString());
+            Assert.True((await Rpc(token, "tools/call", allowed)).TryGetProperty("result", out _));
+            foreach (string blocked in new[] { denied, "finance_transactions", "health_points" })
+            {
+                var rejected = await Rpc(token, "tools/call", blocked);
+                Assert.True(rejected.TryGetProperty("error", out _) ||
+                    rejected.GetProperty("result").GetProperty("isError").GetBoolean());
+            }
+        }
+    }
+
+    [Fact]
+    public void Duplicate_tokens_and_wildcards_are_refused_without_echoing_secrets()
+    {
+        string hash = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        foreach (var clients in new[] { hash.ToLowerInvariant() + "=health_points", "bad=status", hash + "=*" })
+        {
+            var error = Assert.Throws<MystatsConfigurationException>(() => McpServerConfig.FromEnvironment(
+                new FakeEnvironment(new() { [McpServerConfig.TokenHashVariable] = hash, [McpServerConfig.ClientsVariable] = clients })));
+            Assert.DoesNotContain(clients, error.Message);
+        }
+
+        Assert.Throws<MystatsConfigurationException>(() => McpServerConfig.FromEnvironment(
+            new FakeEnvironment(new() { [McpServerConfig.TokenHashVariable] = hash, [McpServerConfig.ToolsVariable] = "*" })));
+    }
+
+    [Fact]
     public async Task Liveness_answers_without_a_token()
     {
         await using McpHost host = await new McpHost(mongo).InitializedAsync();

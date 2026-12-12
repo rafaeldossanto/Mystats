@@ -5,10 +5,10 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props ./
-COPY src/Mystats.Core/Mystats.Core.csproj src/Mystats.Core/
-COPY src/Mystats.Data/Mystats.Data.csproj src/Mystats.Data/
-COPY src/Mystats.Mcp/Mystats.Mcp.csproj src/Mystats.Mcp/
-RUN dotnet restore src/Mystats.Mcp/Mystats.Mcp.csproj
+COPY src/Mystats.Core/Mystats.Core.csproj src/Mystats.Core/packages.lock.json src/Mystats.Core/
+COPY src/Mystats.Data/Mystats.Data.csproj src/Mystats.Data/packages.lock.json src/Mystats.Data/
+COPY src/Mystats.Mcp/Mystats.Mcp.csproj src/Mystats.Mcp/packages.lock.json src/Mystats.Mcp/
+RUN dotnet restore src/Mystats.Mcp/Mystats.Mcp.csproj --locked-mode
 COPY src/Mystats.Core/ src/Mystats.Core/
 COPY src/Mystats.Data/ src/Mystats.Data/
 COPY src/Mystats.Mcp/ src/Mystats.Mcp/

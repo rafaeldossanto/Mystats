@@ -125,7 +125,7 @@ public sealed class AwsSecretsManagerVault : ISecretVault
         try
         {
             GetSecretValueResponse response = _client
-                .GetSecretValueAsync(new GetSecretValueRequest { SecretId = _prefix + name })
+                .GetSecretValueAsync(new GetSecretValueRequest { SecretId = _prefix + name, VersionStage = "AWSCURRENT" })
                 .GetAwaiter().GetResult();
             value = response.SecretString is { Length: > 0 } text && text != Tombstone ? text : null;
         }

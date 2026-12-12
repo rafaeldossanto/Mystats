@@ -33,6 +33,9 @@ env_value() {
 
 prepare() {
   chmod 600 "$ENV_FILE"
+  install -m 755 "$SRC/deploy/aws/network-guard.sh" /usr/local/sbin/mystats-network-guard
+  install -m 644 "$SRC/deploy/aws/network-guard.conf" /etc/systemd/system/docker.service.d/mystats-network.conf
+  systemctl daemon-reload
   local settings name value database in_settings
   settings=$(env_value MYSTATS_SETTINGS_FILE)
   if [ -z "$settings" ] || [ ! -f "$settings" ]; then
@@ -59,9 +62,7 @@ prepare() {
   chmod 400 "$settings"
 }
 
-# Creates or updates the services' MongoDB users, as root, from inside the mongo container: the passwords come from its
-# environment (compose.cloud.yaml), so none of them is on a command line. The worker reads and writes the app's
-# database, the MCP server only reads it, and the PC's app (through Tailscale) reads and writes it and its demo copy.
+# Service passwords travel over stdin only to the temporary provisioning process.
 USERS_SCRIPT=$(cat <<'JS'
 const env = process.env;
 const admin = db.getSiblingDB('admin');
@@ -87,8 +88,19 @@ JS
 )
 
 start() {
+  /usr/local/sbin/mystats-network-guard
   compose up -d --wait --wait-timeout 300 mongo
-  compose exec -T mongo mongosh --quiet --norc --eval "$USERS_SCRIPT"
+  # The positional parameter belongs to the container shell.
+  # shellcheck disable=SC2016
+  {
+    printf '%s\n' "$(env_value MYSTATS_WORKER_MONGO_PASSWORD)" "$(env_value MYSTATS_MCP_MONGO_PASSWORD)" "$(env_value MYSTATS_APP_MONGO_PASSWORD)"
+  } | compose exec -T mongo sh -ec '
+    IFS= read -r MYSTATS_WORKER_MONGO_PASSWORD
+    IFS= read -r MYSTATS_MCP_MONGO_PASSWORD
+    IFS= read -r MYSTATS_APP_MONGO_PASSWORD
+    export MYSTATS_WORKER_MONGO_PASSWORD MYSTATS_MCP_MONGO_PASSWORD MYSTATS_APP_MONGO_PASSWORD
+    exec mongosh --quiet --norc --eval "$1"
+  ' provision "$USERS_SCRIPT"
   compose up -d --build --remove-orphans "$@"
 }
 

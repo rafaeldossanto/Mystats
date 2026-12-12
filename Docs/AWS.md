@@ -30,6 +30,21 @@ Uma instância EC2 roda o MongoDB, o worker de coleta e o servidor MCP, com o Ca
 - **Quem lê os snapshots.** Os campos sensíveis vão cifrados pelo app, mas o banco tem também dados em claro, como os números diários de saúde. Quem tem acesso de EC2 na conta pode criar um volume a partir de um snapshot e lê-los. Use a conta só para isto, com MFA. O histórico de eventos do CloudTrail (90 dias, já ligado em toda conta) mostra quem criou volumes, copiou snapshots ou leu secrets; para guardar por mais tempo, crie uma trilha.
 - **Segredos.** Os das fontes ficam no AWS Secrets Manager. Os do servidor (senhas do Mongo, chave de dados, hash do token) ficam em `/opt/mystats/config/.env`, com permissão só do root. O `settings.json` fica ao lado, só para leitura do usuário dos contêineres. Nada disso entra no repositório.
 
+## Proteções de custo e de rede
+
+A pilha de novas EC2 usa créditos **Standard**. Quando os créditos acabam, a CPU disponível diminui. Uma compilação ou importação pode demorar mais. Ao atualizar uma pilha antiga, examine o conjunto de alterações antes de aprovar qualquer substituição. Confira o modo de crédito da instância existente no console.
+
+Os limites iniciais do Compose são ajustáveis após medir o uso em homologação.
+
+| Serviço | CPU | Memória | Processos |
+|---|---:|---:|---:|
+| MongoDB | 0,70 | 800 MiB | 256 |
+| MCP | 0,50 | 416 MiB | 128 |
+| Worker | 0,50 | 480 MiB | 128 |
+| Caddy | 0,25 | 128 MiB | 96 |
+
+O grupo de segurança restringe saídas IPv4 a TCP 80/443 e UDP 3478/41641. A Tailscale pode usar relay. O worker usa a rede do host para alcançar o IMDSv2. O MCP e o Mongo usam a ponte br-mystats. O comando de subida instala um filtro na cadeia DOCKER-USER para impedir novas conexões encaminhadas dessa ponte para outras redes. O Docker reaplica o filtro ao reiniciar pelo systemd. Use Ubuntu com o backend iptables do Docker e deixe essa ponte reservada ao projeto. O filtro não controla processos do host, o DNS fornecido pelo Docker nem o acesso a serviços do próprio host. O Caddy tem uma rede de saída separada. Numa atualização a partir da rede antiga, planeje uma janela de manutenção e rode **sudo mystats down** antes de recriar a rede.
+
 ## Custo
 
 Na ordem de US$ 20 a 30 por mês em São Paulo (`sa-east-1`): a `t4g.small`, os dois volumes gp3, o IPv4 público, os snapshots e uns dez secrets. Outras regiões costumam sair mais baratas. Confira na calculadora da AWS antes de subir.
@@ -81,6 +96,14 @@ Acrescente `InstanceType=t4g.medium` se quiser folga. Ao terminar, pegue as saí
 aws cloudformation describe-stacks --stack-name mystats --query "Stacks[0].Outputs" --output table
 ```
 
+### 1.1. Alertas antes de importar dados
+
+Crie uma segunda pilha com **deploy/aws/alerts.yaml** na mesma região. Informe InstanceId, AlertEmail e MonthlyBudgetUSD em dólares. O orçamento considera todo o escopo de cobrança da conta. Se o GuardDuty ainda não estiver ativado na região, escolha CreateGuardDutyDetector=yes para criá-lo. O detector é mantido ao excluir a pilha. Se já existir, mantenha **no** e confira que está ativo. Ao criar a pilha, reconheça a criação de uma função IAM (CAPABILITY_IAM) dedicada à publicação no tópico SNS. Duas regras do [EventBridge](https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html) avisam sobre atividades de criptomoedas sinalizadas pelo GuardDuty e sobre qualquer outra EC2 que entre em execução na região, inclusive reinicializações após parada. O aviso contém apenas texto fixo. Confira o recurso afetado no console. Para outras regiões, configure monitoramento nelas também. Serviços de monitoramento podem gerar custos.
+
+Confirme a assinatura do SNS pelo e-mail, envie uma mensagem de teste pelo console e valide o caminho completo com um achado de amostra CryptoCurrency do GuardDuty. Os alarmes observam CPU média de 70% em três períodos seguidos de cinco minutos e créditos excedentes usados ou cobrados. O orçamento avisa acima de 50% e 80% de gasto real e 100% previsto. [Os avisos podem atrasar](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) e não bloqueiam a conta. Atualize o ID dos alarmes ao substituir a EC2.
+
+Antes de usar dados reais, valide a entrega dos avisos e os limites durante coleta com dados fictícios. Confira no IAM que a função da instância só lê a versão AWSCURRENT dos segredos previstos e que apenas operadores com MFA podem iniciar sessões administrativas, restaurar volumes ou ler a chave de dados. A rotação dos tokens do provedor grava uma nova versão e pode manter versões antigas. Confirme a revogação no provedor quando a desconexão indicar Deleted.
+
 ### 2. Apontar o nome para o IP
 
 No seu DNS, crie um registro `A` do nome do MCP para o `PublicIp`. Na Cloudflare, deixe **só DNS** (nuvem cinza): pelo proxy deles, as chamadas chegariam dos IPs da Cloudflare, que o grupo de segurança barra, e o certificado não sairia.
@@ -95,7 +118,7 @@ O primeiro boot leva uns minutos. Ele terminou quando `sudo tail -n 3 /var/log/c
 
 ### 4. Ligar a Tailscale
 
-Primeiro, a política da tailnet (painel da Tailscale → *Access controls*). A política padrão deixa todo aparelho falar com todos. Troque-a por esta, com o IP do PC na Tailscale (`tailscale ip -4` no PC); se você já tem uma política sua, acrescente só a tag e a segunda regra:
+Primeiro, a política da tailnet (painel da Tailscale → *Access controls*). A política padrão deixa todo aparelho falar com todos. Troque-a por esta, com o IP do PC na Tailscale (`tailscale ip -4` no PC); se já possui uma política, remova primeiro concessões amplas que também alcancem o servidor. As permissões são cumulativas. Acrescente a tag e a segunda regra abaixo.
 
 ```json
 {
@@ -151,6 +174,7 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
 
   Depois de colar, limpe a área de transferência com `Set-Clipboard -Value ' '` e, se o histórico dela (Win+V) estiver ligado, apague o item lá também.
 - `MYSTATS_MCP_TOKEN_SHA256`: gere o token como em "Gerar o token" de `Docs/MCP.md`. O hash vai aqui; o token vai no gerenciador de senhas e no conector do Claude.
+- Defina as permissões do MCP conforme [Docs/MCP.md](MCP.md#permissões-por-cliente). O padrão permite somente consultar o status das fontes.
 - `MYSTATS_MCP_HOST`: o nome do passo 2.
 - `MYSTATS_DATABASE`: o `databaseName` do `settings.json` do PC (`allstats` ou `cockpit` para dados de quando o app tinha esses nomes). Os usuários dos serviços só alcançam esse banco, e o `mystats` confere que é o mesmo do `settings.json` do worker.
 - `TZ`: o fuso do PC, por exemplo `America/Sao_Paulo`.
@@ -255,6 +279,8 @@ Ele aceita só o SHA completo (40 caracteres): baixa o repositório, passa exata
 2. Pare tudo com `sudo mystats down` e pare a instância.
 3. Desanexe o volume `mystats-data` atual e anexe o novo como `/dev/sdf`. Ele tem o mesmo rótulo (`mystats-data`), então é montado em `/data` sozinho.
 4. Ligue a instância e rode `sudo mystats up`. O banco volta como estava no snapshot, com os usuários de então; o `mystats` acerta as senhas dos serviços pelo `.env`.
+
+5. Confira a tag **mystats-backup=daily** no volume restaurado e verifique a criação do primeiro snapshot diário.
 
 Numa instância nova, o `.env` precisa da mesma senha do root (`MYSTATS_MONGO_PASSWORD`) e da mesma chave de dados: o snapshot não traz nenhuma das duas.
 

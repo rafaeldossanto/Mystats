@@ -28,7 +28,10 @@ jobs:
           global-json-file: global.json
 
       - name: Build
-        run: dotnet build Mystats.slnx -c Release
+        run: |
+          dotnet restore Mystats.slnx --locked-mode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build Mystats.slnx -c Release --no-restore
 
       # The owner's release signing tool must keep compiling; CI never runs it and never sees the key.
       - name: Build the release signing tool
@@ -64,6 +67,11 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Check cloud service isolation and resource ceilings
+        run: |
+          python3 deploy/aws/check-compose.py
+          shellcheck deploy/aws/*.sh
+
       # Only the projects the data tests need: the WPF app cannot build on Linux.
       - name: Test
         run: dotnet test --project tests/Mystats.Data.Tests/Mystats.Data.Tests.csproj -c Release
@@ -91,6 +99,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+
+      - name: Reject sensitive file names even when force-added
+        run: python3 .github/scripts/check-private-files.py
 
       # The gitleaks binary is pinned by version and verified by SHA-256, and
       # scans the whole history on every run (the gitleaks-action only scans
@@ -108,3 +121,6 @@ jobs:
 
       - name: Scan history
         run: gitleaks git --redact --no-banner --config .gitleaks.toml .
+
+      - name: Scan the pinned MiniInfos sources linked into Mystats
+        run: gitleaks dir --redact --no-banner --config .gitleaks.toml external/MiniInfos/widget
