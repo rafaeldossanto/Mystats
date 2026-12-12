@@ -176,6 +176,24 @@ public sealed class AwsSecretsManagerVaultTests
                 .ToArray();
     }
 
+    [Fact]
+    public void The_security_group_descriptions_use_only_characters_EC2_accepts()
+    {
+        // EC2 refuses any other character in a security group or rule description, and the stack then fails on create.
+        string template = File.ReadAllText(Path.Combine(RepositoryRoot(), "deploy", "aws", "mystats.yaml"));
+        int start = template.IndexOf("Type: AWS::EC2::SecurityGroup", StringComparison.Ordinal);
+        int end = template.IndexOf("InstanceRole:", start, StringComparison.Ordinal);
+        Assert.True(start > 0 && end > start, "The security group of the template was not found.");
+
+        string[] descriptions = System.Text.RegularExpressions.Regex
+            .Matches(template[start..end], @"^\s*(?:- )?(?:Group)?Description:\s*(.+?)\s*$", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(m => m.Groups[1].Value)
+            .ToArray();
+
+        Assert.True(descriptions.Length >= 4, "The security group descriptions were not found.");
+        Assert.All(descriptions, d => Assert.Matches(@"^[a-zA-Z0-9 ._\-:/()#,@\[\]+=&;{}!$*]{1,255}$", d));
+    }
+
     private static string RepositoryRoot()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)

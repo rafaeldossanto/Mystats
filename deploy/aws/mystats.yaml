@@ -80,7 +80,8 @@ Resources:
           FromPort: 443
           ToPort: 443
           CidrIp: !Ref McpAllowedCidr2
-        - Description: Let's Encrypt HTTP-01 challenge and redirect to HTTPS (Caddy serves nothing else here)
+        # A rule description takes only a-z, A-Z, 0-9, spaces and ._-:/()#,@[]+=&;{}!$* (no apostrophe).
+        - Description: Lets Encrypt HTTP-01 challenge and redirect to HTTPS (Caddy serves nothing else here)
           IpProtocol: tcp
           FromPort: 80
           ToPort: 80
