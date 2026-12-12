@@ -16,3 +16,19 @@ Docs
 *.archive
 *.archive.gz
 dump/
+
+# Local configuration, database exports and private credentials at any depth.
+**/settings.json
+**/*.bson
+**/*.bson.gz
+**/*.pem
+**/*.pfx
+**/*.p12
+**/*.key
+**/*.kdbx
+**/*.archive
+**/*.archive.gz
+**/dump/
+**/appsettings.*.local.json
+**/.env
+**/.env.*

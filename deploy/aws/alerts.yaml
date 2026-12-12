@@ -1,0 +1,150 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Optional notifications for one Mystats EC2 instance and a monthly cost budget for the entire billing scope.
+  Deploy separately in the instance region. This template does not block spending or stop instances.
+Parameters:
+  CreateGuardDutyDetector:
+    Type: String
+    AllowedValues: ['yes', 'no']
+    Default: 'no'
+    Description: Choose yes only if GuardDuty is absent in this Region. Additional charges may apply.
+  InstanceId:
+    Type: AWS::EC2::Instance::Id
+    Description: Existing Mystats T4g instance in this Region. Update this value if the instance is replaced.
+  AlertEmail:
+    Type: String
+    NoEcho: true
+    Description: Mailbox for alarms and budget notifications. Confirm the SNS subscription by email.
+    AllowedPattern: '^[^@\s,]+@[^@\s,]+\.[^@\s,]+$'
+    MaxLength: 100
+  MonthlyBudgetUSD:
+    Type: Number
+    MinValue: 1
+    Description: Monthly budget in USD for all costs in this account's billing scope, including other projects.
+  CpuThreshold:
+    Type: Number
+    Default: 70
+    MinValue: 1
+    MaxValue: 100
+    Description: Review after measuring normal CPU usage during collection and build operations.
+
+Conditions:
+  CreateDetector: !Equals [!Ref CreateGuardDutyDetector, 'yes']
+
+Resources:
+  Detector:
+    Type: AWS::GuardDuty::Detector
+    Condition: CreateDetector
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Enable: true
+  Alerts:
+    Type: AWS::SNS::Topic
+  EmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref Alerts
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+  AlarmPublishPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref Alerts]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: OnlyAlarmsOfThisStack
+            Effect: Allow
+            Principal: { Service: cloudwatch.amazonaws.com }
+            Action: sns:Publish
+            Resource: !Ref Alerts
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                aws:SourceArn:
+                  - !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-cpu'
+                  - !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-surplus'
+                  - !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-charged'
+  SustainedCPU:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: AlarmPublishPolicy
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-cpu'
+      AlarmDescription: Check sustained CPU against deployments, imports and scheduled jobs.
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions: [{ Name: InstanceId, Value: !Ref InstanceId }]
+      Period: 300
+      Statistic: Average
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: !Ref CpuThreshold
+      TreatMissingData: missing
+      AlarmActions: [!Ref Alerts]
+  SurplusCreditUse:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: AlarmPublishPolicy
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-surplus'
+      AlarmDescription: Surplus T4g credits are in use. Check expected workloads and the credit mode.
+      Namespace: AWS/EC2
+      MetricName: CPUSurplusCreditBalance
+      Dimensions: [{ Name: InstanceId, Value: !Ref InstanceId }]
+      Period: 300
+      Statistic: Maximum
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 0
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  ChargedCredits:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: AlarmPublishPolicy
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-charged'
+      AlarmDescription: Extra T4g CPU credits have incurred charges. Investigate now.
+      Namespace: AWS/EC2
+      MetricName: CPUSurplusCreditsCharged
+      Dimensions: [{ Name: InstanceId, Value: !Ref InstanceId }]
+      Period: 300
+      Statistic: Sum
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 0
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  AccountBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyBudgetUSD
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 50
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 80
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 100
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+Outputs:
+  TopicArn:
+    Description: Confirm the email subscription and send a test notification to this topic.
+    Value: !Ref Alerts

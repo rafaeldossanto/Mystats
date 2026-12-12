@@ -6,14 +6,14 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props ./
-COPY src/Mystats.Core/Mystats.Core.csproj src/Mystats.Core/
-COPY src/Mystats.Data/Mystats.Data.csproj src/Mystats.Data/
-COPY src/Mystats.Sources.Finance/Mystats.Sources.Finance.csproj src/Mystats.Sources.Finance/
-COPY src/Mystats.Sources.Health/Mystats.Sources.Health.csproj src/Mystats.Sources.Health/
-COPY src/Mystats.Sources.Sites/Mystats.Sources.Sites.csproj src/Mystats.Sources.Sites/
-COPY src/Mystats.Vault.Aws/Mystats.Vault.Aws.csproj src/Mystats.Vault.Aws/
-COPY src/Mystats.Worker/Mystats.Worker.csproj src/Mystats.Worker/
-RUN dotnet restore src/Mystats.Worker/Mystats.Worker.csproj
+COPY src/Mystats.Core/Mystats.Core.csproj src/Mystats.Core/packages.lock.json src/Mystats.Core/
+COPY src/Mystats.Data/Mystats.Data.csproj src/Mystats.Data/packages.lock.json src/Mystats.Data/
+COPY src/Mystats.Sources.Finance/Mystats.Sources.Finance.csproj src/Mystats.Sources.Finance/packages.lock.json src/Mystats.Sources.Finance/
+COPY src/Mystats.Sources.Health/Mystats.Sources.Health.csproj src/Mystats.Sources.Health/packages.lock.json src/Mystats.Sources.Health/
+COPY src/Mystats.Sources.Sites/Mystats.Sources.Sites.csproj src/Mystats.Sources.Sites/packages.lock.json src/Mystats.Sources.Sites/
+COPY src/Mystats.Vault.Aws/Mystats.Vault.Aws.csproj src/Mystats.Vault.Aws/packages.lock.json src/Mystats.Vault.Aws/
+COPY src/Mystats.Worker/Mystats.Worker.csproj src/Mystats.Worker/packages.lock.json src/Mystats.Worker/
+RUN dotnet restore src/Mystats.Worker/Mystats.Worker.csproj --locked-mode
 COPY src/Mystats.Core/ src/Mystats.Core/
 COPY src/Mystats.Data/ src/Mystats.Data/
 COPY src/Mystats.Sources.Finance/ src/Mystats.Sources.Finance/

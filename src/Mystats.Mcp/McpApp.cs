@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.RateLimiting;
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 using Mystats.Core;
 using Mystats.Core.Config;
 using Mystats.Data;
@@ -36,7 +38,7 @@ public static class McpApp
     /// <summary>What the server tells the assistant when it connects.</summary>
     public const string Instructions =
         "Dados pessoais do Mystats, somente leitura: finanças (Pluggy), uso de IA, sites, saúde (Google Health) e treinos (Strava) de uma pessoa. " +
-        "Para perguntas gerais comece por mystats_overview; para saber se os dados estão em dia, mystats_status; avisos em mystats_alerts e o que vem em mystats_agenda. " +
+        "Use apenas as ferramentas disponíveis em tools/list para este cliente. Para perguntas gerais, se disponível, comece por mystats_overview; para saber se os dados estão em dia, mystats_status; avisos em mystats_alerts e o que vem em mystats_agenda. " +
         "Para somar ou comparar, prefira as ferramentas que agregam (finance_spending, finance_cashflow, finance_recurring, ai_usage_summary, health_summary, health_sleep, strava_totals) " +
         "a puxar listas e somar. Dias no formato yyyy-MM-dd, no fuso local; instantes em UTC; sem datas, os últimos 30 dias; várias ferramentas aceitam month (yyyy-MM). " +
         "Valores em dinheiro na moeda da conta (normalmente BRL), positivos, com a direção in ou out. Gasto é a regra do app: sem pagamento de fatura e sem transferência entre contas próprias. " +
@@ -111,6 +113,27 @@ public static class McpApp
                 options.ServerInstructions = Instructions;
             })
             .WithHttpTransport(options => options.Stateless = true)
+            // Both discovery and execution use the authenticated request, including direct calls
+            // made without tools/list. Never authorize from the optional body peek used for logging.
+            .WithRequestFilters(filters => filters
+                .AddListToolsFilter(next => async (request, ct) =>
+                {
+                    var result = await next(request, ct).ConfigureAwait(false);
+                    return new ListToolsResult
+                    {
+                        Tools = result.Tools.Where(t => request.User?.HasClaim(BearerTokenCheck.ToolClaim, t.Name) == true).ToList(),
+                        NextCursor = result.NextCursor,
+                    };
+                })
+                .AddCallToolFilter(next => (request, ct) =>
+                {
+                    if (request.Params?.Name is not { } name || request.User?.HasClaim(BearerTokenCheck.ToolClaim, name) != true)
+                    {
+                        throw new McpException("Ferramenta indisponível para este cliente.");
+                    }
+
+                    return next(request, ct);
+                }))
             .WithTools<OverviewTools>()
             .WithTools<StatusTools>()
             .WithTools<FinanceTools>()

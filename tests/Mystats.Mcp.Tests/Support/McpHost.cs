@@ -151,6 +151,7 @@ internal sealed class McpHost : IAsyncDisposable
         {
             ["MYSTATS_MONGO_URI"] = _mongo.ConnectionString,
             ["MYSTATS_DATA_KEY"] = DataKey,
+            [McpServerConfig.ToolsVariable] = string.Join(',', ToolTests.AllTools),
             ["MYSTATS_MCP_TOKEN_SHA256"] = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Token))),
         };
         foreach ((string name, string value) in environment ?? [])

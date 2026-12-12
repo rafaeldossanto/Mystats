@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Mystats.Core.Config;
@@ -8,30 +9,43 @@ namespace Mystats.Mcp.Hosting;
 public sealed class BearerTokenCheck
 {
     private const string Scheme = "Bearer ";
-    private readonly byte[] _expectedHash;
+    internal const string ToolClaim = "mystats:tool";
+    private readonly McpServerConfig.Client[] _clients;
 
     /// <summary>Creates the check.</summary>
     public BearerTokenCheck(McpServerConfig config)
     {
-        _expectedHash = config.TokenHash;
+        _clients = [new(config.TokenHash, config.Tools), .. config.AdditionalClients];
     }
 
     /// <summary>Whether the <c>Authorization</c> header carries the right token.</summary>
-    public bool IsAuthorized(string? authorizationHeader)
+    public bool IsAuthorized(string? authorizationHeader) => Authenticate(authorizationHeader) is not null;
+
+    internal ClaimsPrincipal? Authenticate(string? authorizationHeader)
     {
         if (authorizationHeader is null || !authorizationHeader.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase))
         {
-            return false;
+            return null;
         }
 
         string token = authorizationHeader[Scheme.Length..].Trim();
         if (token.Length == 0)
         {
-            return false;
+            return null;
         }
 
         byte[] presented = SHA256.HashData(Encoding.UTF8.GetBytes(token));
-        return CryptographicOperations.FixedTimeEquals(presented, _expectedHash);
+        McpServerConfig.Client? match = null;
+        foreach (var client in _clients)
+        {
+            if (CryptographicOperations.FixedTimeEquals(presented, client.Hash))
+            {
+                match = client;
+            }
+        }
+
+        return match is null ? null : new ClaimsPrincipal(new ClaimsIdentity(
+            match.Tools.Select(tool => new Claim(ToolClaim, tool)), "Bearer"));
     }
 }
 
@@ -57,7 +71,7 @@ public sealed class BearerAuthMiddleware
             return;
         }
 
-        if (!_check.IsAuthorized(context.Request.Headers.Authorization.ToString() is { Length: > 0 } header ? header : null))
+        if (_check.Authenticate(context.Request.Headers.Authorization.ToString()) is not { } user)
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             context.Response.Headers.WWWAuthenticate = "Bearer";
@@ -66,6 +80,8 @@ public sealed class BearerAuthMiddleware
             return;
         }
 
+        context.User = user;
+        context.Response.Headers.CacheControl = "private, no-store";
         await _next(context).ConfigureAwait(false);
     }
 }

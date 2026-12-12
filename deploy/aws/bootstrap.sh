@@ -87,7 +87,7 @@ UNIT
 systemctl daemon-reload
 
 apt-get update
-apt-get install -y docker.io docker-compose-v2 docker-buildx curl ca-certificates python3
+apt-get install -y iptables docker.io docker-compose-v2 docker-buildx curl ca-certificates python3
 systemctl enable --now docker
 systemctl restart docker
 

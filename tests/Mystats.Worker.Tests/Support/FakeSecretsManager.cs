@@ -35,6 +35,7 @@ public class FakeSecretsManager : DispatchProxy
         switch (targetMethod.Name)
         {
             case nameof(IAmazonSecretsManager.GetSecretValueAsync) when args![0] is GetSecretValueRequest get:
+                Assert.Equal("AWSCURRENT", get.VersionStage);
                 return Secrets.TryGetValue(get.SecretId, out string? value)
                     ? Task.FromResult(new GetSecretValueResponse { Name = get.SecretId, SecretString = value })
                     : Task.FromException<GetSecretValueResponse>(new ResourceNotFoundException("Secrets Manager can't find the specified secret."));
