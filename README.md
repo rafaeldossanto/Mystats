@@ -23,8 +23,8 @@ O app se chamava Allstats e, antes, Cockpit. Uma instalação de qualquer um dos
 
 - O instalador do Mystats substitui o do Allstats ou do Cockpit (a mesma entrada em Aplicativos), troca os atalhos do menu Iniciar e de "abrir com o Windows" e apaga a pasta antiga em `%LOCALAPPDATA%\Programs`.
 - Na primeira vez que abre, o Mystats **copia** (não move) as pastas `%APPDATA%\Allstats` e `%LOCALAPPDATA%\Allstats` e as credenciais `Allstats:*` do Gerenciador de Credenciais para os nomes novos (sem uma instalação do Allstats, as do Cockpit) e continua usando o banco onde estão os dados (`allstats`, ou `cockpit` se ele veio do Cockpit). Os originais ficam como estavam, como cópia de segurança: dá para apagá-los depois de conferir que está tudo no Mystats.
-- As variáveis `ALLSTATS_*` e `COCKPIT_*` (no `.env` ou no Windows) continuam valendo enquanto a `MYSTATS_*` correspondente não existir.
-- O MongoDB continua no mesmo volume do Docker (`cockpit_cockpit-mongo`). Como o projeto do Compose mudou de nome, pare uma vez o container antigo, na pasta do repositório, e suba o novo (`down` sem `-v` não apaga o volume). Use `-p allstats` se o container é da época do Allstats, ou `-p cockpit` se é da época do Cockpit:
+- As variáveis `ALLSTATS_*` e `COCKPIT_*` do Windows continuam valendo para o app enquanto a `MYSTATS_*` correspondente não existir. O `docker compose` lê só os nomes `MYSTATS_*`: renomeie as do `.env`.
+- O MongoDB continua no volume do Docker `cockpit_cockpit-mongo`. Ponha `MYSTATS_MONGO_VOLUME=cockpit_cockpit-mongo` no `.env`, senão o projeto novo cria um volume vazio (`mystats-mongo`). Como o projeto do Compose mudou de nome, pare uma vez o container antigo, na pasta do repositório, e suba o novo (`down` sem `-v` não apaga o volume). Use `-p allstats` se o container é da época do Allstats, ou `-p cockpit` se é da época do Cockpit:
 
   ```powershell
   docker compose -p allstats down
@@ -123,7 +123,7 @@ O banco roda num container e só aceita conexões de `127.0.0.1`. Usuário e sen
    docker compose up -d --wait
    ```
 
-Os dados ficam no volume `cockpit_cockpit-mongo` (o nome de quando o app se chamava Cockpit, mantido para não deixar os dados para trás; `MYSTATS_MONGO_VOLUME` no `.env` troca). Para parar: `docker compose down` (acrescente `-v` só se quiser apagar os dados).
+Os dados ficam no volume `mystats-mongo` (`MYSTATS_MONGO_VOLUME` no `.env` troca; o banco de quando o app se chamava Allstats ou Cockpit está em `cockpit_cockpit-mongo`). Para parar: `docker compose down` (acrescente `-v` só se quiser apagar os dados).
 
 ## Varredura de segredos
 

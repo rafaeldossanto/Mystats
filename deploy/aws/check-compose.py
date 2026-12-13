@@ -31,7 +31,7 @@ def render(repo, temp):
     blank = Path(temp) / "synthetic.env"
     blank.touch()
     command = ["docker", "compose", "--env-file", str(blank)]
-    for name in ("compose", "compose.mcp", "compose.worker", "compose.cloud"):
+    for name in COMPOSE_FILES:
         command.extend(["-f", name + ".yaml"])
     command.extend(["config", "--format", "json"])
     result = subprocess.run(command, cwd=repo, env=env, stdin=subprocess.DEVNULL,
@@ -43,6 +43,23 @@ def render(repo, temp):
             model["networks"]["default"]["driver_opts"].get("com.docker.network.bridge.name") != "br-mystats"):
         raise RuntimeError("Unexpected Docker network configuration")
     return model["services"], env
+
+
+COMPOSE_FILES = ("compose", "compose.mcp", "compose.worker", "compose.cloud")
+
+# A required variable inside another one's default, as in ${A:-${B:?}}: the Compose of Ubuntu 24.04 (2.40) evaluates the
+# default even when A is set, so it stops whenever B is unset. Newer Compose versions accept it, so only the text shows it.
+NESTED_REQUIRED = re.compile(r"\$\{\w+:?[-+][^}]*\$\{\w+:?\?")
+
+
+def nested_required(repo):
+    errors = []
+    for name in COMPOSE_FILES:
+        lines = (repo / (name + ".yaml")).read_text(encoding="utf-8").splitlines()
+        if any(NESTED_REQUIRED.search(line) for line in lines if not line.lstrip().startswith("#")):
+            errors.append("Variável obrigatória dentro do valor padrão de outra em " + name +
+                          ".yaml (o Compose 2.40 recusa)")
+    return errors
 
 
 def check(services, env):
@@ -112,6 +129,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory() as temp:
             errors, notes = check(*render(args.repo.resolve(), temp))
+            errors += nested_required(args.repo.resolve())
     except (OSError, KeyError, ValueError, RuntimeError, subprocess.TimeoutExpired, TypeError) as exc:
         print("Não foi possível verificar o modelo. Confira a pasta do Mystats e o Docker Compose.",
               type(exc).__name__, file=sys.stderr)

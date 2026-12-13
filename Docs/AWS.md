@@ -176,7 +176,7 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
 - `MYSTATS_MCP_TOKEN_SHA256`: gere o token como em "Gerar o token" de `Docs/MCP.md`. O hash vai aqui; o token vai no gerenciador de senhas e no conector do Claude.
 - Defina as permissões do MCP conforme [Docs/MCP.md](MCP.md#permissões-por-cliente). O padrão permite somente consultar o status das fontes.
 - `MYSTATS_MCP_HOST`: o nome do passo 2.
-- `MYSTATS_DATABASE`: o `databaseName` do `settings.json` do PC (`allstats` ou `cockpit` para dados de quando o app tinha esses nomes). Os usuários dos serviços só alcançam esse banco, e o `mystats` confere que é o mesmo do `settings.json` do worker.
+- `MYSTATS_DATABASE`: o nome do banco na nuvem, em geral `mystats`. Se o do PC tem um nome antigo (`allstats` ou `cockpit`, o `databaseName` do `settings.json` do PC), escolha entre mantê-lo aqui ou renomeá-lo na cópia do passo 8. Os usuários dos serviços só alcançam esse banco, e o `mystats` confere que é o mesmo do `settings.json` do worker.
 - `TZ`: o fuso do PC, por exemplo `America/Sao_Paulo`.
 - `AWS_REGION`: a região dos secrets.
 
@@ -213,6 +213,8 @@ Sem `--password`, ele pede a senha (a do `.env` do PC) sem mostrá-la e sem deix
 ```powershell
 mongorestore --uri "mongodb://<nome-na-tailscale>:27017/?authSource=admin" --username mystats-app --nsInclude "<databaseName>.*" --archive=$dump
 ```
+
+Para o banco ganhar outro nome na nuvem, por exemplo de `allstats` para `mystats`, acrescente `--nsFrom "allstats.*" --nsTo "mystats.*"` (o `--nsInclude` continua com o nome antigo) e ponha o nome novo em `MYSTATS_DATABASE` e no `settings.json` do worker. No passo 9, troque também o `databaseName` do `settings.json` do PC, com o app fechado.
 
 Se ele recusar por falta de permissão, repita com o root do servidor (`--username <MYSTATS_MONGO_USER>`): a documentação do MongoDB cita o papel `restore`, e o usuário do app tem só `readWrite`. No fim, ele diz quantos documentos restaurou e quantos falharam. Com `0 document(s) failed to restore`, apague o dump:
 

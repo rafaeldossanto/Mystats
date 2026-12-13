@@ -101,7 +101,7 @@ E um recurso, `mystats://guia` (Markdown): o que cada área guarda, as unidades,
 
 ## Variáveis de ambiente
 
-O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valor padrão para segredo. Os nomes de quando o app se chamava Allstats ou Cockpit (`ALLSTATS_*`, `COCKPIT_*`) ainda valem enquanto o `MYSTATS_*` correspondente não existir.
+O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valor padrão para segredo. Os nomes de quando o app se chamava Allstats ou Cockpit (`ALLSTATS_*`, `COCKPIT_*`) ainda valem enquanto o `MYSTATS_*` correspondente não existir, mas o `compose.mcp.yaml` passa ao contêiner só os nomes `MYSTATS_*`.
 
 | Variável | Obrigatória | O que é |
 |---|---|---|
