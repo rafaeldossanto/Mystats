@@ -64,7 +64,13 @@ public static class AgendaRules
             if (InRange(bill.DueDate))
             {
                 string subject = string.Join(" · ", new[] { bill.Institution, bill.AccountName }.Where(s => !string.IsNullOrWhiteSpace(s)));
-                items.Add(new AgendaItem(bill.DueDate, null, AgendaKind.Bill, subject.Length == 0 ? "Cartão" : subject, bill.Total));
+                string title = subject.Length == 0 ? "Cartão" : subject;
+                if (bill.IsEstimate)
+                {
+                    title += bill.Forecast?.IsStale == true ? " · estimativa desatualizada" : " · estimativa";
+                }
+
+                items.Add(new AgendaItem(bill.DueDate, null, AgendaKind.Bill, title, bill.Total));
             }
         }
 

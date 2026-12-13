@@ -64,7 +64,14 @@
           <Border Grid.Column="1" Style="{StaticResource Card}" Margin="0,0,0,12">
             <StackPanel>
               <TextBlock Text="Próximas faturas" Style="{StaticResource SectionTitle}" />
-              <TextBlock Text="Nenhuma fatura em aberto.">
+              <ItemsControl ItemsSource="{Binding BillTotals}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,6" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="Sem fatura ou previsão disponível.">
                 <TextBlock.Style>
                   <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -87,7 +94,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                           <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Text="{Binding DueText}" Style="{StaticResource Caption}" />
+                          <TextBlock Text="{Binding DueText}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,8,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" HorizontalAlignment="Right">
                           <TextBlock Text="{Binding TotalText}" FontWeight="SemiBold" HorizontalAlignment="Right" />

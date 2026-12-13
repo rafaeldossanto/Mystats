@@ -50,14 +50,21 @@ internal sealed record PluggyTransaction(
     decimal? Amount,
     string? Category,
     string? Status,
-    PluggyMerchant? Merchant);
+    PluggyMerchant? Merchant,
+    PluggyCardMetadata? CreditCardMetadata = null);
+
+internal sealed record PluggyCardMetadata(
+    string? BillId, DateTimeOffset? PurchaseDate, int? InstallmentNumber, int? TotalInstallments);
+
+internal sealed record PluggyBillPayment(DateTimeOffset? PaymentDate, decimal? Amount);
 
 internal sealed record PluggyBill(
     string? Id,
     DateTimeOffset? DueDate,
     DateTimeOffset? BillClosingDate,
     decimal? TotalAmount,
-    decimal? MinimumPaymentAmount);
+    decimal? MinimumPaymentAmount,
+    IReadOnlyList<PluggyBillPayment>? Payments = null);
 
 internal sealed record PluggyInvestment(
     string? Id,

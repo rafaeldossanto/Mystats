@@ -71,7 +71,7 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
             }
         }
 
-        DateOnly readFrom = cycles.Count == 0 ? previousStart : new[] { previousStart, cycles.Values.Min(c => c.Start) }.Min();
+        DateOnly readFrom = cycles.Count == 0 ? previousStart : new[] { previousStart, cycles.Values.Min(c => c.Start.AddMonths(-2)) }.Min();
         IReadOnlyList<FinanceTransactionDocument> documents = await _transactions
             .GetDocumentsAsync(DayKey.ToText(readFrom), today, cancellationToken).ConfigureAwait(false);
 
@@ -112,10 +112,11 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
             .OrderBy(a => a.Institution, StringComparer.Ordinal).ThenBy(a => a.Name, StringComparer.Ordinal)
             .Select(card =>
             {
+                var cardBills = bills.Where(b => b.AccountId == card.ProviderId).ToList();
                 OpenCardBill? open = cycles.TryGetValue(card.ProviderId, out OpenCycle cycle)
-                    ? CardBillCycles.BuildOpenBill(cycle, documents.Where(t => t.AccountId == card.ProviderId))
+                    ? CardBillCycles.Forecast(cycle, card, cardBills, documents, _time)
                     : null;
-                FinanceBillDocument? next = CardBillCycles.NextUnpaid(bills.Where(b => b.AccountId == card.ProviderId));
+                FinanceBillDocument? next = CardBillCycles.NextUnpaid(cardBills);
                 return new CardOverview(
                     card.ProviderId,
                     card.Institution,
@@ -128,6 +129,25 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
             })
             .ToList();
 
+        foreach (CardOverview card in cards)
+        {
+            if (card.OpenBill is not { } open || open.Total <= 0
+                || string.CompareOrdinal(open.CycleStart, today) > 0
+                || string.CompareOrdinal(open.EstimatedDueDate, today) < 0
+                || string.CompareOrdinal(open.EstimatedDueDate, billsTo) > 0
+                || bills.Any(b => b.AccountId == card.AccountId && b.DueDate[..7] == open.EstimatedDueDate[..7]))
+            {
+                continue;
+            }
+
+            upcoming.Add(new UpcomingBill($"estimate:{card.AccountId}", card.Institution, card.Name,
+                open.EstimatedDueDate, open.EstimatedClosingDate, open.Total, null)
+            {
+                IsEstimate = true,
+                Forecast = open.Forecast,
+            });
+        }
+
         return new FinanceOverview(
             lastSuccess,
             latest?.Day,
@@ -138,7 +158,7 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
             series.Select(d => new DailyPoint<decimal>(d.Day, d.NetWorth)).ToList(),
             new SpendingComparison(current.Sum(t => t.Amount), previous.Sum(t => t.Amount)),
             categories,
-            upcoming,
+            upcoming.OrderBy(b => b.DueDate, StringComparer.Ordinal).ToList(),
             top)
         {
             Cards = cards,
@@ -151,6 +171,9 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
     private static UpcomingBill ToUpcoming(FinanceBillDocument bill, Dictionary<string, FinanceAccountDocument> accounts)
     {
         accounts.TryGetValue(bill.AccountId, out FinanceAccountDocument? account);
-        return new UpcomingBill(bill.ProviderId, account?.Institution, account?.Name, bill.DueDate, bill.ClosingDate, bill.Total, bill.MinimumPayment);
+        return new UpcomingBill(bill.ProviderId, account?.Institution, account?.Name, bill.DueDate, bill.ClosingDate, bill.Total, bill.MinimumPayment)
+        {
+            IsEstimate = bill.Status == FinanceBillStatus.Open,
+        };
     }
 }

@@ -10,6 +10,48 @@ public sealed class PluggyMapperTests
     private static PluggyTransaction Transaction(string? type, decimal amount, DateTimeOffset? date = null, string status = "POSTED") =>
         new("tx-1", "acc-1", date ?? new DateTimeOffset(2026, 11, 20, 15, 0, 0, TimeSpan.Zero), "Compra Exemplo", type, amount, "Shopping", status, null);
 
+    [Fact]
+    public void Reads_card_metadata_without_requiring_it_on_bank_transactions()
+    {
+        const string json = """
+            {"id":"example","date":"2028-02-04","amount":44.01,
+             "creditCardMetadata":{"billId":"bill","purchaseDate":"2028-01-05T01:00:00Z",
+             "installmentNumber":2,"totalInstallments":5}}
+            """;
+        var tx = JsonSerializer.Deserialize<PluggyTransaction>(json, PluggyJson.Options)!;
+        Assert.Equal(new CardTransactionInfo("bill", "2028-01-04", 2, 5, false),
+            PluggyMapper.ToTransaction(tx, "card", FinanceAccountKind.CreditCard)!.Card);
+        Assert.Null(PluggyMapper.ToTransaction(tx, "bank", FinanceAccountKind.Checking)!.Card);
+        var credit = tx with { Amount = -50m, Description = "PAGAMENTO RECEBIDO" };
+        Assert.True(PluggyMapper.ToTransaction(credit, "card", FinanceAccountKind.CreditCard)!.Card!.PaymentHint);
+        Assert.False(PluggyMapper.ToTransaction(credit with { Description = "ESTORNO PAGAMENTO" },
+            "card", FinanceAccountKind.CreditCard)!.Card!.PaymentHint);
+    }
+
+    [Theory]
+    [InlineData("LOJA EXEMPLO PARCELA 3/10", 3, 10)]
+    [InlineData("LOJA EXEMPLO PARC 03/04", 3, 4)]
+    [InlineData("LOJA EXEMPLO PARC. 2 DE 6", 2, 6)]
+    public void Installment_comes_from_the_description_when_metadata_lacks_it(string description, int number, int count)
+    {
+        var tx = Transaction(null, 30m) with { Description = description };
+        CardTransactionInfo card = PluggyMapper.ToTransaction(tx, "card", FinanceAccountKind.CreditCard)!.Card!;
+        Assert.Equal(number, card.InstallmentNumber);
+        Assert.Equal(count, card.TotalInstallments);
+    }
+
+    [Theory]
+    [InlineData("LOJA EXEMPLO 05/12")]
+    [InlineData("LOJA EXEMPLO PARC 05/03")]
+    [InlineData("LOJA EXEMPLO PARC 1/1")]
+    public void A_date_or_an_impossible_plan_is_not_an_installment(string description)
+    {
+        var tx = Transaction(null, 30m) with { Description = description };
+        CardTransactionInfo card = PluggyMapper.ToTransaction(tx, "card", FinanceAccountKind.CreditCard)!.Card!;
+        Assert.Null(card.InstallmentNumber);
+        Assert.Null(card.TotalInstallments);
+    }
+
     // ---- sign convention ----
 
     [Theory]

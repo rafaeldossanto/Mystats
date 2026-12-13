@@ -172,6 +172,7 @@ public sealed class FinanceCollectorTests
         await Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None);
 
         Assert.Equal("?accountId=acc-0001&dateFrom=2026-11-01&dateTo=2026-12-02", TransactionsFrom("acc-0001"));
+        Assert.Equal("?accountId=acc-0003&dateFrom=2026-09-02&dateTo=2026-12-02", TransactionsFrom(Fixtures.Card));
     }
 
     [Theory]

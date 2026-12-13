@@ -45,6 +45,14 @@ public sealed record FinanceOverview(
     /// next closed bill waiting for payment. Empty when there is no card.
     /// </summary>
     public IReadOnlyList<CardOverview> Cards { get; init; } = [];
+
+    /// <summary>Amounts due by calendar month. A credit on one card cannot pay another card.</summary>
+    public IReadOnlyList<BillMonth> BillMonths => UpcomingBills
+        .GroupBy(b => b.DueDate[..7], StringComparer.Ordinal)
+        .OrderBy(g => g.Key, StringComparer.Ordinal)
+        .Select(g => new BillMonth(g.Key, g.Sum(b => Math.Max(0m, b.Total)), g.Any(b => b.IsEstimate),
+            g.Any(b => b.Forecast?.IsStale == true), g.Sum(b => b.Forecast?.Difference ?? 0m)))
+        .ToList();
 }
 
 /// <summary>Spending from day 1 of this month to today against day 1 to the same day of the previous month.</summary>
@@ -77,7 +85,19 @@ public sealed record UpcomingBill(
     string DueDate,
     string? ClosingDate,
     decimal Total,
-    decimal? MinimumPayment);
+    decimal? MinimumPayment)
+{
+    public bool IsEstimate { get; init; }
+    public BillForecast? Forecast { get; init; }
+}
+
+/// <summary>Sum of the card bills due in a single month, including clearly flagged estimates.</summary>
+public sealed record BillMonth(string Month, decimal Total, bool IsEstimate, bool IsStale, decimal Difference);
+
+/// <summary>All components are in the card currency. Difference is already included in the estimate.</summary>
+public sealed record BillForecast(
+    decimal NetCharges, decimal ProjectedInstallments, decimal LaterInstallments,
+    bool UsesBalance, decimal Difference, bool IsStale, string? SourceDay);
 
 /// <summary>One of the biggest spendings of the month.</summary>
 /// <param name="Date">Transaction day, <c>yyyy-MM-dd</c>.</param>
@@ -122,6 +142,9 @@ public sealed record CardOverview(
 /// <param name="CycleStart">First day of the cycle, <c>yyyy-MM-dd</c>.</param>
 /// <param name="EstimatedClosingDate">Estimated closing date, <c>yyyy-MM-dd</c>.</param>
 /// <param name="EstimatedDueDate">Estimated due date, <c>yyyy-MM-dd</c>: a month after the last bill's.</param>
-/// <param name="Total">Purchases of the cycle so far minus refunds, without bill payments. Can be zero.</param>
+/// <param name="Total">Estimated amount due. See Forecast for the method and breakdown.</param>
 /// <param name="PurchaseCount">How many transactions (purchases and refunds) the total adds up.</param>
-public sealed record OpenCardBill(string CycleStart, string EstimatedClosingDate, string EstimatedDueDate, decimal Total, int PurchaseCount);
+public sealed record OpenCardBill(string CycleStart, string EstimatedClosingDate, string EstimatedDueDate, decimal Total, int PurchaseCount)
+{
+    public BillForecast? Forecast { get; init; }
+}

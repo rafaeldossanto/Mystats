@@ -46,9 +46,19 @@ public sealed record FinanceAccountDocument
     /// <summary>Credit card limit still available.</summary>
     public decimal? AvailableCredit { get; init; }
 
+    /// <summary>Bank update time from a complete card read with an explicit balance. Missing on older imports.</summary>
+    public DateTimeOffset? CardSourceAt { get; init; }
+
     /// <summary>When the provider data was read (UTC).</summary>
     public DateTimeOffset UpdatedAt { get; init; }
 }
+
+/// <summary>Only the fields needed for bill attribution. Never store a card number or copy the description.</summary>
+public sealed record CardTransactionInfo(
+    string? BillId, string? PurchaseDate, int? InstallmentNumber, int? TotalInstallments, bool PaymentHint);
+
+/// <summary>A payment reported by the issuer, for matching against the credit on the card.</summary>
+public sealed record CardPayment(string Date, decimal Amount);
 
 /// <summary>Direction of a transaction. The amount is always positive.</summary>
 public enum FinanceTransactionDirection
@@ -100,6 +110,9 @@ public sealed record FinanceTransactionDocument
     /// <summary>Category.</summary>
     public string? Category { get; init; }
 
+    /// <summary>Card cycle and installment metadata, absent on older imports.</summary>
+    public CardTransactionInfo? Card { get; init; }
+
     /// <summary>Settled or pending.</summary>
     public FinanceTransactionStatus Status { get; init; }
 }
@@ -140,6 +153,9 @@ public sealed record FinanceBillDocument
 
     /// <summary>Minimum payment.</summary>
     public decimal? MinimumPayment { get; init; }
+
+    /// <summary>Payments supplied by the issuer, when available.</summary>
+    public IReadOnlyList<CardPayment>? Payments { get; init; }
 
     /// <summary>Payment status.</summary>
     public FinanceBillStatus Status { get; init; }

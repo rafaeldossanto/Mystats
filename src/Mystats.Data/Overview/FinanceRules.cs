@@ -37,15 +37,14 @@ public static class SpendingRules
 /// <item>closing: the bank's closing date, or seven days before the due date when it sent none;</item>
 /// <item>the open cycle starts the day after the last known closing and closes one calendar month after it (a month that is
 /// shorter ends on its last day: the 31st becomes the 28th); the due date is a month after the last bill's;</item>
-/// <item>the open total is the purchases of the cycle minus refunds, without bill payments (<c>Credit card payment</c>:
-/// paying the previous bill shows on the card but is not something the open bill charges);</item>
 /// <item>closing dates are not moved off weekends: banks keep the day, and the Wallet does not shift it;</item>
 /// <item>a bill whose status is <see cref="FinanceBillStatus.Open"/> is not a closed bill and is not used as the base.</item>
 /// </list>
-/// Deviation from the Wallet: a cycle with no purchases yet is an open bill of zero, not "nothing". The Wallet's link between a
-/// transaction and its bill (<c>creditCardMetadata.billId</c>) is not stored, so purchases are assigned by date only.
+/// The total comes from <see cref="Forecast"/> (CardBillForecast.cs): the cycle's charges minus refunds, without bill
+/// payments, plus the next installment of every plan on the last closed bill that has not posted yet. Only the cycle right
+/// after the latest imported closed bill is estimated.
 /// </summary>
-internal static class CardBillCycles
+internal static partial class CardBillCycles
 {
     /// <summary>Without a closing date from the bank, brazilian cards usually close about a week before the due date.</summary>
     public const int DefaultDaysFromClosingToDue = 7;

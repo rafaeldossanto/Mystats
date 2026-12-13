@@ -24,7 +24,7 @@ internal enum PluggyItemState
 /// timestamp becomes a calendar date (<see cref="PluggyDates"/>). Translated from the Wallet's <c>PluggyMapper</c>.
 /// Amounts are rounded to the cent, half to even, like the Wallet's <c>Money</c>.
 /// </summary>
-internal static class PluggyMapper
+internal static partial class PluggyMapper
 {
     private const string DefaultCurrency = "BRL";
 
@@ -112,9 +112,51 @@ internal static class PluggyMapper
             Description = transaction.Description ?? "",
             Merchant = string.IsNullOrWhiteSpace(merchant) ? null : merchant,
             Category = transaction.Category,
+            Card = accountKind == FinanceAccountKind.CreditCard ? CardInfo(transaction) : null,
             Status = transaction.Status == "PENDING" ? FinanceTransactionStatus.Pending : FinanceTransactionStatus.Posted,
         };
     }
+
+    private static CardTransactionInfo CardInfo(PluggyTransaction transaction)
+    {
+        PluggyCardMetadata? metadata = transaction.CreditCardMetadata;
+        DateOnly? purchase = PluggyDates.ToLocalDate(metadata?.PurchaseDate);
+        string text = (transaction.Description ?? "").Trim().ToUpperInvariant();
+        // A hint alone never suppresses a credit. The issuer's payment or the previous bill must also match.
+        bool payment = transaction.Amount < 0 && !text.Contains("ESTORNO") && !text.Contains("REFUND")
+            && !text.Contains("DEVOLU") && !text.Contains("REEMBOLSO")
+            && (text.Contains("PAGAMENTO") || text.Contains("PGTO") || text.Contains("PAGTO")
+                || text.Contains("PAG FATURA") || text.Contains("PAG. RECEB") || text.Contains("PAYMENT RECEIVED"));
+        int? number = metadata?.InstallmentNumber;
+        int? count = metadata?.TotalInstallments;
+        if ((number is null || count is null) && InstallmentFromText(text) is { } fromText)
+        {
+            (number, count) = fromText;
+        }
+
+        return new CardTransactionInfo(metadata?.BillId, purchase?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            number, count, payment);
+    }
+
+    /// <summary>
+    /// Some issuers send no installment fields and only write "PARCELA 3/10" or "PARC 03/10" in the description. Only the
+    /// "PARC" prefix counts: a bare "05/12" at the end of a description is as likely to be a date.
+    /// </summary>
+    internal static (int Number, int Count)? InstallmentFromText(string upperText)
+    {
+        System.Text.RegularExpressions.Match match = InstallmentPattern().Match(upperText);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        int number = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        int count = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        return number >= 1 && count > 1 && number <= count ? (number, count) : null;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\bPARC(?:ELA)?\.?\s*(\d{1,2})\s*(?:/|DE)\s*(\d{1,2})\b")]
+    private static partial System.Text.RegularExpressions.Regex InstallmentPattern();
 
     /// <summary>
     /// Checking and savings: <c>type</c> is reliable (DEBIT out, CREDIT in). Credit cards: a positive amount is a new charge
@@ -157,6 +199,11 @@ internal static class PluggyMapper
             ClosingDate = closing is null ? null : Mystats.Core.Collection.DayKey.ToText(closing.Value),
             Total = Round(bill.TotalAmount ?? 0m),
             MinimumPayment = RoundOrNull(bill.MinimumPaymentAmount),
+            Payments = bill.Payments?
+                .Select(p => (Day: PluggyDates.ToLocalDate(p.PaymentDate), p.Amount))
+                .Where(p => p.Day.HasValue && p.Amount.HasValue)
+                .Select(p => new CardPayment(Mystats.Core.Collection.DayKey.ToText(p.Day!.Value), Math.Abs(Round(p.Amount!.Value))))
+                .ToList(),
             Status = due.Value >= today ? FinanceBillStatus.Closed : FinanceBillStatus.Paid,
         };
     }
