@@ -9,7 +9,15 @@ updates:
       interval: monthly
     groups:
       dotnet:
-        patterns: ["Microsoft.Extensions.*", "Microsoft.AspNetCore.*"]
+        patterns: ["Microsoft.Extensions.*", "Microsoft.AspNetCore.*", "Microsoft.Data.Sqlite"]
+    # The .NET packages follow the runtime the app targets (.NET 10): a new major moves with the runtime, by hand.
+    ignore:
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Data.Sqlite"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /src/Mystats.Mcp
     target-branch: dev
