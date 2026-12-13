@@ -73,4 +73,29 @@ internal sealed record PluggyInvestment(
     string? Subtype,
     string? Name,
     decimal? Balance,
-    string? Status);
+    string? Status,
+    string? Code = null,
+    string? Isin = null,
+    string? CurrencyCode = null,
+    decimal? Amount = null,
+    decimal? AmountOriginal = null,
+    decimal? AmountProfit = null,
+    decimal? Value = null,
+    decimal? Quantity = null,
+    DateTimeOffset? Date = null,
+    DateTimeOffset? DueDate = null);
+
+/// <summary>
+/// One movement of <c>GET /investments/{id}/transactions</c>. <c>expenses</c> is an object of numbers (brokerage fee, income
+/// tax, IOF…) that Pluggy may extend, so it is read as a dictionary and added up. The description is not read.
+/// </summary>
+internal sealed record PluggyInvestmentTransaction(
+    string? Id,
+    string? Type,
+    DateTimeOffset? Date,
+    DateTimeOffset? TradeDate = null,
+    decimal? Quantity = null,
+    decimal? Value = null,
+    decimal? Amount = null,
+    decimal? NetAmount = null,
+    IReadOnlyDictionary<string, decimal?>? Expenses = null);

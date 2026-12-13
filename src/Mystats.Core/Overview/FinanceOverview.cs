@@ -46,6 +46,12 @@ public sealed record FinanceOverview(
     /// </summary>
     public IReadOnlyList<CardOverview> Cards { get; init; } = [];
 
+    /// <summary>The investments still held (balance or quantity above zero), largest balance first.</summary>
+    public IReadOnlyList<InvestmentPosition> Investments { get; init; } = [];
+
+    /// <summary>The latest investment movements (buys, sales, income), newest first.</summary>
+    public IReadOnlyList<InvestmentMove> InvestmentMoves { get; init; } = [];
+
     /// <summary>Amounts due by calendar month. A credit on one card cannot pay another card.</summary>
     public IReadOnlyList<BillMonth> BillMonths => UpcomingBills
         .GroupBy(b => b.DueDate[..7], StringComparer.Ordinal)

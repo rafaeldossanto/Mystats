@@ -62,7 +62,7 @@ internal sealed class PluggyClient
 
     /// <summary><c>GET /accounts?itemId=</c>, every page.</summary>
     public async Task<IReadOnlyList<PluggyAccount>> GetAccountsAsync(string itemId, CancellationToken cancellationToken) =>
-        await GetAllPagesAsync<PluggyAccount>("/accounts", ("itemId", itemId), refusedAsNull: false, cancellationToken).ConfigureAwait(false)
+        await GetAllPagesAsync<PluggyAccount>("/accounts", [("itemId", itemId)], refusedAsNull: false, cancellationToken).ConfigureAwait(false)
         ?? throw Unexpected();
 
     /// <summary>
@@ -70,11 +70,29 @@ internal sealed class PluggyClient
     /// is not a reason to fail the whole collection (the Wallet's rule of 2026-12-01).
     /// </summary>
     public Task<IReadOnlyList<PluggyBill>?> GetBillsAsync(string accountId, CancellationToken cancellationToken) =>
-        GetAllPagesAsync<PluggyBill>("/bills", ("accountId", accountId), refusedAsNull: true, cancellationToken);
+        GetAllPagesAsync<PluggyBill>("/bills", [("accountId", accountId)], refusedAsNull: true, cancellationToken);
 
     /// <summary><c>GET /investments?itemId=</c>, every page. <c>null</c> when Pluggy refuses the product, as for bills.</summary>
     public Task<IReadOnlyList<PluggyInvestment>?> GetInvestmentsAsync(string itemId, CancellationToken cancellationToken) =>
-        GetAllPagesAsync<PluggyInvestment>("/investments", ("itemId", itemId), refusedAsNull: true, cancellationToken);
+        GetAllPagesAsync<PluggyInvestment>("/investments", [("itemId", itemId)], refusedAsNull: true, cancellationToken);
+
+    /// <summary>
+    /// <c>GET /investments/{id}/transactions</c>, every page, from <paramref name="from"/> (the whole history when <c>null</c>)
+    /// to <paramref name="to"/>. <c>null</c> when Pluggy refuses the product, as for bills.
+    /// </summary>
+    public Task<IReadOnlyList<PluggyInvestmentTransaction>?> GetInvestmentTransactionsAsync(
+        string investmentId, DateOnly? from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var query = new List<(string Name, string Value)>();
+        if (from is { } start)
+        {
+            query.Add(("from", DayKey.ToText(start)));
+        }
+
+        query.Add(("to", DayKey.ToText(to)));
+        return GetAllPagesAsync<PluggyInvestmentTransaction>(
+            $"/investments/{Uri.EscapeDataString(investmentId)}/transactions", query, refusedAsNull: true, cancellationToken);
+    }
 
     /// <summary>
     /// <c>GET /v2/transactions</c> with <c>accountId</c>, <c>dateFrom</c> and <c>dateTo</c> and cursor pagination (<c>after</c>).
@@ -124,14 +142,14 @@ internal sealed class PluggyClient
     }
 
     private async Task<IReadOnlyList<T>?> GetAllPagesAsync<T>(
-        string path, (string Name, string Value) filter, bool refusedAsNull, CancellationToken cancellationToken)
+        string path, IReadOnlyList<(string Name, string Value)> filters, bool refusedAsNull, CancellationToken cancellationToken)
     {
         var results = new List<T>();
         int page = 1;
         int totalPages;
         do
         {
-            string url = BuildPath(path, [filter, ("page", page.ToString(CultureInfo.InvariantCulture)), ("pageSize", PageSize.ToString(CultureInfo.InvariantCulture))]);
+            string url = BuildPath(path, [.. filters, ("page", page.ToString(CultureInfo.InvariantCulture)), ("pageSize", PageSize.ToString(CultureInfo.InvariantCulture))]);
             PluggyPage<T>? response = await GetAsync<PluggyPage<T>>(url, refusedAsNull, cancellationToken).ConfigureAwait(false);
             if (response is null)
             {

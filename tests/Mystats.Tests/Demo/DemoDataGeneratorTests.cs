@@ -22,7 +22,10 @@ public class DemoDataGeneratorTests
         Assert.Equal(3, data.Accounts.Count);
         Assert.NotEmpty(data.Transactions);
         Assert.NotEmpty(data.Bills);
-        Assert.Equal(2, data.Investments.Count);
+        Assert.Equal(3, data.Investments.Count);
+        Assert.Equal(data.FinanceDaily[^1].Invested, data.Investments.Sum(i => i.Balance));
+        Assert.Equal(data.Investments.Single(i => i.Code == "EXMP3").Quantity,
+            data.InvestmentTransactions.Where(t => t.Type == FinanceInvestmentTransactionType.Buy && t.Quantity is not null).Sum(t => t.Quantity));
         Assert.Equal(90 * 3, data.AiDaily.Count);
         Assert.Equal(3, data.AiStatus.Count);
         Assert.Equal(90 * 2, data.SitesDaily.Count);

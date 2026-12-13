@@ -52,6 +52,51 @@ public sealed class PluggyMapperTests
         Assert.Null(card.TotalInstallments);
     }
 
+    [Fact]
+    public void An_investment_keeps_its_code_quantity_price_and_amounts()
+    {
+        const string json = """
+            {"id":"inv-1","type":"EQUITY","subtype":"STOCK","name":"Ação Exemplo","code":"EXMP3","isin":"BREXMPACNOR0",
+             "currencyCode":"BRL","balance":248.004,"amount":250.10,"amountOriginal":214.00,"amountProfit":34.004,
+             "value":24.8,"quantity":10,"date":"2026-12-01T03:00:00.000Z","status":"ACTIVE"}
+            """;
+        var investment = JsonSerializer.Deserialize<PluggyInvestment>(json, PluggyJson.Options)!;
+        FinanceInvestmentDocument doc = PluggyMapper.ToInvestment(investment, "item-1")!;
+        Assert.Equal(("Equity", "STOCK", "EXMP3", "BREXMPACNOR0", "BRL"), (doc.Type, doc.Subtype, doc.Code, doc.Isin, doc.Currency));
+        Assert.Equal((248.00m, 10m, 24.8m, "2026-12-01"), (doc.Balance, doc.Quantity, doc.UnitPrice, doc.PriceDate));
+        Assert.Equal((250.10m, 214.00m, 34.00m), (doc.GrossAmount, doc.InvestedAmount, doc.Profit));
+        Assert.Equal(0m, PluggyMapper.ToInvestment(investment with { Status = "TOTAL_WITHDRAWAL" }, "item-1")!.Quantity);
+    }
+
+    [Theory]
+    [InlineData("BUY", FinanceInvestmentTransactionType.Buy)]
+    [InlineData("SELL", FinanceInvestmentTransactionType.Sell)]
+    [InlineData("INTEREST", FinanceInvestmentTransactionType.Income)]
+    [InlineData("AMORTIZATION", FinanceInvestmentTransactionType.Amortization)]
+    [InlineData("TAX", FinanceInvestmentTransactionType.Tax)]
+    [InlineData("TRANSFER", FinanceInvestmentTransactionType.Transfer)]
+    [InlineData("SOMETHING_NEW", FinanceInvestmentTransactionType.Other)]
+    public void An_investment_movement_maps_its_type(string type, FinanceInvestmentTransactionType expected)
+    {
+        var movement = new PluggyInvestmentTransaction("itx-1", type, new DateTimeOffset(2026, 11, 5, 13, 0, 0, TimeSpan.Zero));
+        Assert.Equal(expected, PluggyMapper.ToInvestmentTransaction(movement, "inv-1", "item-1")!.Type);
+    }
+
+    [Fact]
+    public void An_investment_movement_is_positive_adds_up_its_fees_and_needs_an_id_and_a_date()
+    {
+        var sale = new PluggyInvestmentTransaction("itx-2", "SELL", new DateTimeOffset(2026, 11, 6, 2, 0, 0, TimeSpan.Zero),
+            Quantity: -3m, Value: 12.345678m, Amount: -37.04m, NetAmount: -36.5m,
+            Expenses: new Dictionary<string, decimal?> { ["brokerageFee"] = 0.5m, ["iof"] = null, ["incomeTax"] = 0.04m });
+        FinanceInvestmentTransactionDocument doc = PluggyMapper.ToInvestmentTransaction(sale, "inv-1", "item-1")!;
+        // 02:00 UTC is still the 5th in Brazil.
+        Assert.Equal("2026-11-05", doc.Date);
+        Assert.Equal((3m, 12.345678m, 37.04m, 36.5m, 0.54m), (doc.Quantity, doc.UnitPrice, doc.Amount, doc.NetAmount, doc.Fees));
+        Assert.Null(PluggyMapper.ToInvestmentTransaction(sale with { Expenses = null }, "inv-1", "item-1")!.Fees);
+        Assert.Null(PluggyMapper.ToInvestmentTransaction(sale with { Id = null }, "inv-1", "item-1"));
+        Assert.Null(PluggyMapper.ToInvestmentTransaction(sale with { Date = null }, "inv-1", "item-1"));
+    }
+
     // ---- sign convention ----
 
     [Theory]

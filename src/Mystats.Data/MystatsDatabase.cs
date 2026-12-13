@@ -103,6 +103,11 @@ public sealed class MystatsDatabase
         await CreateAsync<FinanceInvestmentDocument>(CollectionNames.FinanceInvestments, cancellationToken,
             Unique("providerId", Keys<FinanceInvestmentDocument>().Ascending(d => d.ProviderId))).ConfigureAwait(false);
 
+        await CreateAsync<FinanceInvestmentTransactionDocument>(CollectionNames.FinanceInvestmentTransactions, cancellationToken,
+            Unique("providerId", Keys<FinanceInvestmentTransactionDocument>().Ascending(d => d.ProviderId)),
+            Plain("date", Keys<FinanceInvestmentTransactionDocument>().Descending(d => d.Date)),
+            Plain("investmentId_date", Keys<FinanceInvestmentTransactionDocument>().Ascending(d => d.InvestmentId).Descending(d => d.Date))).ConfigureAwait(false);
+
         await CreateAsync<FinanceDailyDocument>(CollectionNames.FinanceDaily, cancellationToken,
             Unique("day", Keys<FinanceDailyDocument>().Ascending(d => d.Day))).ConfigureAwait(false);
 

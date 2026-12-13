@@ -227,8 +227,63 @@ internal static partial class PluggyMapper
             Name = investment.Name ?? "",
             Type = ToInvestmentKind(investment.Type, investment.Subtype),
             Balance = withdrawn ? 0m : Round(investment.Balance ?? 0m),
+            Subtype = Blank(investment.Subtype),
+            Code = Blank(investment.Code),
+            Isin = Blank(investment.Isin),
+            Currency = Blank(investment.CurrencyCode),
+            Quantity = withdrawn ? 0m : investment.Quantity,
+            UnitPrice = investment.Value,
+            PriceDate = DayText(investment.Date),
+            GrossAmount = RoundOrNull(investment.Amount),
+            InvestedAmount = RoundOrNull(investment.AmountOriginal),
+            Profit = RoundOrNull(investment.AmountProfit),
+            DueDate = DayText(investment.DueDate),
         };
     }
+
+    /// <summary>
+    /// Maps an investment movement; <c>null</c> without an id or a date. Quantities and prices keep every decimal (fund quotas
+    /// have six or more); amounts are positive, rounded to the cent, and the type says which way the money went.
+    /// </summary>
+    public static FinanceInvestmentTransactionDocument? ToInvestmentTransaction(
+        PluggyInvestmentTransaction transaction, string investmentId, string itemId)
+    {
+        string? day = DayText(transaction.Date);
+        if (string.IsNullOrEmpty(transaction.Id) || day is null)
+        {
+            return null;
+        }
+
+        decimal[] fees = transaction.Expenses?.Values.OfType<decimal>().Select(Math.Abs).ToArray() ?? [];
+        return new FinanceInvestmentTransactionDocument
+        {
+            ProviderId = transaction.Id,
+            InvestmentId = investmentId,
+            ItemId = itemId,
+            Date = day,
+            TradeDate = DayText(transaction.TradeDate),
+            Type = transaction.Type switch
+            {
+                "BUY" => FinanceInvestmentTransactionType.Buy,
+                "SELL" => FinanceInvestmentTransactionType.Sell,
+                "INTEREST" => FinanceInvestmentTransactionType.Income,
+                "AMORTIZATION" => FinanceInvestmentTransactionType.Amortization,
+                "TAX" => FinanceInvestmentTransactionType.Tax,
+                "TRANSFER" => FinanceInvestmentTransactionType.Transfer,
+                _ => FinanceInvestmentTransactionType.Other,
+            },
+            Quantity = transaction.Quantity is { } quantity ? Math.Abs(quantity) : null,
+            UnitPrice = transaction.Value is { } value ? Math.Abs(value) : null,
+            Amount = transaction.Amount is { } amount ? Round(Math.Abs(amount)) : null,
+            NetAmount = transaction.NetAmount is { } net ? Round(Math.Abs(net)) : null,
+            Fees = fees.Length == 0 ? null : Round(fees.Sum()),
+        };
+    }
+
+    private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private static string? DayText(DateTimeOffset? instant) =>
+        PluggyDates.ToLocalDate(instant) is { } day ? Mystats.Core.Collection.DayKey.ToText(day) : null;
 
     /// <summary>The Wallet's investment kinds, as text: <c>Treasury</c>, <c>Retirement</c>, <c>FixedIncome</c>, <c>Fund</c>, <c>Equity</c> or <c>Other</c>.</summary>
     public static string ToInvestmentKind(string? type, string? subtype)

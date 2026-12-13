@@ -19,7 +19,7 @@ public class DemoSeederTests(MongoFixture mongo)
         foreach (string name in new[]
         {
             CollectionNames.FinanceAccounts, CollectionNames.FinanceTransactions, CollectionNames.FinanceBills,
-            CollectionNames.FinanceInvestments, CollectionNames.FinanceDaily, CollectionNames.AiDaily, CollectionNames.AiStatus,
+            CollectionNames.FinanceInvestments, CollectionNames.FinanceInvestmentTransactions, CollectionNames.FinanceDaily, CollectionNames.AiDaily, CollectionNames.AiStatus,
             CollectionNames.SitesDaily, CollectionNames.SitesChecks, CollectionNames.HealthDaily, CollectionNames.SyncRuns,
             CollectionNames.StravaActivities, CollectionNames.StravaAthlete,
         })

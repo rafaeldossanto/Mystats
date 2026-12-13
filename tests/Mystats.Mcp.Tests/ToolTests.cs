@@ -13,7 +13,7 @@ public sealed class ToolTests(MongoFixture mongo)
     [
         "mystats_overview", "mystats_status", "mystats_alerts", "mystats_agenda", "mystats_activity",
         "finance_overview", "finance_accounts", "finance_transactions", "finance_spending", "finance_cashflow", "finance_recurring",
-        "finance_bills", "finance_investments", "finance_daily",
+        "finance_bills", "finance_investments", "finance_investment_transactions", "finance_daily",
         "ai_overview", "ai_status", "ai_usage_daily", "ai_usage_summary",
         "sites_overview", "sites_analytics_daily", "sites_checks",
         "health_overview", "health_daily", "health_sleep", "health_summary", "health_types", "health_rollups", "health_intraday", "health_points",
@@ -169,6 +169,22 @@ public sealed class ToolTests(MongoFixture mongo)
 
             JsonElement investments = await McpHost.CallAsync(client, "finance_investments");
             Assert.Equal(9000m, investments.GetProperty("items")[0].GetProperty("balance").GetDecimal());
+            JsonElement stock = investments.GetProperty("items")[1];
+            Assert.Equal("EXMP3", stock.GetProperty("code").GetString());
+            Assert.Equal(15m, stock.GetProperty("quantity").GetDecimal());
+            Assert.Equal(12m, stock.GetProperty("unit_price").GetDecimal());
+            Assert.Equal(11.0667m, stock.GetProperty("average_price").GetDecimal()); // (100 + 65 + 1 of fees) / 15
+
+            JsonElement moves = await McpHost.CallAsync(client, "finance_investment_transactions", new { month = "2026-03" });
+            Assert.Equal(3, moves.GetProperty("matched").GetInt32());
+            Assert.Equal(165m, moves.GetProperty("bought").GetDecimal());
+            Assert.Equal(3.5m, moves.GetProperty("income").GetDecimal());
+            JsonElement latest = moves.GetProperty("items")[0];
+            Assert.Equal(("income", "2026-03-15"), (latest.GetProperty("type").GetString(), latest.GetProperty("date").GetString()));
+            JsonElement buys = await McpHost.CallAsync(client, "finance_investment_transactions", new { month = "2026-03", query = "exmp3", type = "buy" });
+            Assert.Equal(2, buys.GetProperty("matched").GetInt32());
+            Assert.Equal((5m, 13m, 1m), (buys.GetProperty("items")[0].GetProperty("quantity").GetDecimal(),
+                buys.GetProperty("items")[0].GetProperty("unit_price").GetDecimal(), buys.GetProperty("items")[0].GetProperty("fees").GetDecimal()));
 
             JsonElement daily = await McpHost.CallAsync(client, "finance_daily", new { from = "2026-03-19", to = "2026-03-20" });
             Assert.Equal(10180.25m, daily.GetProperty("items")[1].GetProperty("net_worth").GetDecimal());

@@ -36,7 +36,9 @@ Os erros de `ProviderError` de um item não impedem a leitura dos outros; os dem
 - Dinheiro em `decimal`, arredondado ao centavo, meio para o par (como o `Money` do Wallet).
 - Tipo da conta, status do item, tipo do investimento e a tabela de bancos do Meu Pluggy (código COMPE antes da primeira barra; XP e Rico pelo nome da conta).
 - Faturas e investimentos recusados (403 com a chave aceita) não derrubam a coleta e não apagam o que já estava gravado.
-- Posição de investimento totalmente resgatada fica com saldo zero.
+- Posição de investimento totalmente resgatada fica com saldo zero (e quantidade zero).
+- De cada investimento guarda-se também, quando a Pluggy manda: subtipo, código (ticker ou CNPJ), ISIN, moeda, quantidade, preço da cota e o dia dele, valor bruto, valor aplicado, resultado e vencimento.
+- As movimentações de cada investimento (`GET /investments/{id}/transactions`) vão para `finance_investment_transactions`: compra, venda, rendimento, amortização, imposto ou transferência, com data, liquidação, quantidade, preço unitário, valor bruto, valor líquido e a soma das taxas (`expenses`). A descrição não é guardada. Na primeira vez que um investimento aparece a coleta lê o histórico inteiro (o preço médio precisa das compras antigas); depois, só a janela da coleta. Movimentações não são apagadas. Recusa (403) não derruba a coleta.
 
 ## O que ficou de fora ou muda
 

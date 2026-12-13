@@ -87,6 +87,16 @@ public class AreaViewModelTests
         Assert.Single(vm.TopExpenses);
         Assert.Equal(6, vm.CardLines.Count);
         Assert.NotEmpty(vm.CardSpark);
+
+        Assert.True(vm.HasInvestments);
+        InvestmentRow stock = vm.Investments[1];
+        Assert.Equal("Ação Exemplo · EXMP3", stock.Title);
+        Assert.Equal("10 ações × R$ 24,80 · preço médio R$ 21,40", stock.Detail);
+        Assert.Equal(("R$ 248,00", "+R$ 34,00", Tone.Good), (stock.BalanceText, stock.ResultText, stock.ResultTone));
+        Assert.Equal(("Renda fixa · vence 01/06", "+R$ 252,00"), (vm.Investments[0].Detail, vm.Investments[0].ResultText));
+        Assert.Equal(("Compra · EXMP3", "10 cotas × R$ 21,40 · taxas R$ 4,90", "R$ 214,00"),
+            (vm.InvestmentMoves[0].Title, vm.InvestmentMoves[0].Detail, vm.InvestmentMoves[0].AmountText));
+        Assert.Null(vm.InvestmentMoves[1].Detail);
     }
 
     [Fact]
@@ -102,6 +112,8 @@ public class AreaViewModelTests
         Assert.Equal(PtBr.Mask, vm.CardHeadline);
         Assert.Equal(PtBr.Mask, vm.TopExpenses[0].AmountText);
         Assert.DoesNotContain("EXEMPLO", vm.TopExpenses[0].Description);
+        Assert.Equal((PtBr.Mask, PtBr.Mask), (vm.Investments[1].Detail, vm.Investments[1].BalanceText));
+        Assert.Equal((PtBr.Mask, PtBr.Mask), (vm.InvestmentMoves[0].Detail, vm.InvestmentMoves[0].AmountText));
         Assert.True(h.Settings.Current.HideValues);
 
         await h.Display.SetAsync(false);

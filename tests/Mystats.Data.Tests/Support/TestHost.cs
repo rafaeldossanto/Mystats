@@ -59,6 +59,7 @@ internal sealed class TestHost : IAsyncDisposable
         Transactions = new FinanceTransactionRepository(Database, DataKey);
         Bills = new FinanceBillRepository(Database);
         Investments = new FinanceInvestmentRepository(Database);
+        InvestmentTransactions = new FinanceInvestmentTransactionRepository(Database);
         FinanceDaily = new FinanceDailyRepository(Database);
         AiDaily = new AiDailyRepository(Database);
         AiStatus = new AiStatusRepository(Database);
@@ -70,8 +71,8 @@ internal sealed class TestHost : IAsyncDisposable
         StravaStreams = new StravaStreamsRepository(Database, DataKey);
         StravaAthlete = new StravaAthleteRepository(Database, DataKey);
         HealthPoints = new HealthPointRepository(Database, DataKey);
-        Seeder = new DemoDataSeeder(Settings, Initializer, Time, Accounts, Transactions, Bills, Investments, FinanceDaily, AiDaily, AiStatus, SitesDaily, SiteChecks, HealthDaily, SyncRuns, StravaActivities, StravaAthlete);
-        FinanceQuery = new FinanceOverviewQuery(FinanceDaily, Transactions, Bills, Accounts, SyncRuns, Time);
+        Seeder = new DemoDataSeeder(Settings, Initializer, Time, Accounts, Transactions, Bills, Investments, InvestmentTransactions, FinanceDaily, AiDaily, AiStatus, SitesDaily, SiteChecks, HealthDaily, SyncRuns, StravaActivities, StravaAthlete);
+        FinanceQuery = new FinanceOverviewQuery(FinanceDaily, Transactions, Bills, Accounts, Investments, InvestmentTransactions, SyncRuns, Time);
         AiQuery = new AiOverviewQuery(AiDaily, AiStatus, SyncRuns, Time);
         SitesQuery = new SitesOverviewQuery(SitesDaily, SiteChecks, SyncRuns, Settings, Time);
         HealthQuery = new HealthOverviewQuery(HealthDaily, StravaActivities, StravaAthlete, HealthPoints, SyncRuns, Time);
@@ -100,6 +101,8 @@ internal sealed class TestHost : IAsyncDisposable
     public FinanceBillRepository Bills { get; }
 
     public FinanceInvestmentRepository Investments { get; }
+
+    public FinanceInvestmentTransactionRepository InvestmentTransactions { get; }
 
     public FinanceDailyRepository FinanceDaily { get; }
 

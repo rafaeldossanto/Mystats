@@ -90,5 +90,18 @@ internal static class Fixtures
         }
         """;
 
+    public const string InvestmentTransactions = """
+        {
+          "results": [
+            { "id": "itx-0001", "type": "BUY", "movementType": "CREDIT", "date": "2026-11-05T13:00:00.000Z",
+              "tradeDate": "2026-11-07T00:00:00.000Z", "quantity": 10, "value": 10.5, "amount": 105.00, "netAmount": 109.90,
+              "description": "Compra Exemplo", "expenses": { "brokerageFee": 4.90, "incomeTax": null } },
+            { "id": "itx-0002", "type": "INTEREST", "date": "2026-11-20T13:00:00.000Z", "amount": 3.20 },
+            { "type": "BUY", "date": "2026-11-21T13:00:00.000Z", "amount": 1 }
+          ],
+          "page": 1, "total": 3, "totalPages": 1
+        }
+        """;
+
     public const string EmptyPage = """{ "results": [], "page": 1, "total": 0, "totalPages": 1 }""";
 }

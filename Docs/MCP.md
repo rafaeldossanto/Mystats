@@ -45,7 +45,8 @@ Todas são marcadas como somente leitura, não destrutivas, idempotentes e sem m
 | `finance_cashflow` | Por mês: entradas, gastos, sobra, taxa de poupança e patrimônio no fim do mês (`months` até 24, `to_month`) |
 | `finance_recurring` | Quem cobra todo mês ou toda semana: cadência, valores, próxima cobrança, se parece assinatura e se está ativo (`months`, `min_months`) |
 | `finance_bills` | Faturas fechadas do cartão, com o nome do cartão (`limit`) |
-| `finance_investments` | Investimentos, com a parte de cada um no total |
+| `finance_investments` | Investimentos, com a parte de cada um no total, o código do ativo, a quantidade de cotas, o preço, o preço médio de compra e o valor aplicado (quando a corretora informa) |
+| `finance_investment_transactions` | Compras, vendas, rendimentos e demais movimentações dos investimentos, com quantidade, preço unitário, valor e taxas (`from`, `to`, `month`, `investment_id`, `query`, `type`, `limit`) |
 | `finance_daily` | Snapshots diários de saldo e patrimônio (`from`, `to`) |
 
 ### Uso de IA

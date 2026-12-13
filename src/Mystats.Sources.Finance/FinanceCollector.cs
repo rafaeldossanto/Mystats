@@ -35,6 +35,7 @@ internal sealed class FinanceCollector : ICollector
     private readonly IFinanceTransactionRepository _transactions;
     private readonly IFinanceBillRepository _bills;
     private readonly IFinanceInvestmentRepository _investments;
+    private readonly IFinanceInvestmentTransactionRepository _investmentTransactions;
     private readonly IFinanceDailyRepository _daily;
     private readonly ISyncRunStore _runs;
 
@@ -45,6 +46,7 @@ internal sealed class FinanceCollector : ICollector
         IFinanceTransactionRepository transactions,
         IFinanceBillRepository bills,
         IFinanceInvestmentRepository investments,
+        IFinanceInvestmentTransactionRepository investmentTransactions,
         IFinanceDailyRepository daily,
         ISyncRunStore runs)
     {
@@ -53,6 +55,7 @@ internal sealed class FinanceCollector : ICollector
         _transactions = transactions;
         _bills = bills;
         _investments = investments;
+        _investmentTransactions = investmentTransactions;
         _daily = daily;
         _runs = runs;
     }
@@ -216,9 +219,38 @@ internal sealed class FinanceCollector : ICollector
                 .OfType<FinanceInvestmentDocument>()
                 .ToList();
             written += await _investments.UpsertAsync(investments, cancellationToken).ConfigureAwait(false);
+            written += await CollectInvestmentTransactionsAsync(itemId, investments, from, today, cancellationToken).ConfigureAwait(false);
         }
 
         return (written, needsRefresh);
+    }
+
+    // The whole history of an investment the first time it is seen (buys from years ago make its average price), then the
+    // collection window again, which catches late postings. Movements are never deleted: Pluggy does not take them back.
+    private async Task<int> CollectInvestmentTransactionsAsync(
+        string itemId, IReadOnlyList<FinanceInvestmentDocument> investments, DateOnly from, DateOnly today, CancellationToken cancellationToken)
+    {
+        IReadOnlySet<string> known = await _investmentTransactions.GetInvestmentIdsAsync(cancellationToken).ConfigureAwait(false);
+        int written = 0;
+        foreach (FinanceInvestmentDocument investment in investments)
+        {
+            IReadOnlyList<PluggyInvestmentTransaction>? movements = await _client
+                .GetInvestmentTransactionsAsync(investment.ProviderId, known.Contains(investment.ProviderId) ? from : null, today, cancellationToken)
+                .ConfigureAwait(false);
+            if (movements is null)
+            {
+                // A refused product is refused for every investment of the item: keep what is stored.
+                break;
+            }
+
+            List<FinanceInvestmentTransactionDocument> documents = movements
+                .Select(t => PluggyMapper.ToInvestmentTransaction(t, investment.ProviderId, itemId))
+                .OfType<FinanceInvestmentTransactionDocument>()
+                .ToList();
+            written += await _investmentTransactions.UpsertAsync(documents, cancellationToken).ConfigureAwait(false);
+        }
+
+        return written;
     }
 
     // Built from what is stored for the configured items, so an item that could not be refreshed keeps its last known

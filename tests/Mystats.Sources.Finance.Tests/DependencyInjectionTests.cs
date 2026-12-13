@@ -19,6 +19,7 @@ public sealed class DependencyInjectionTests
         services.AddSingleton<IFinanceTransactionRepository, FakeTransactionRepository>();
         services.AddSingleton<IFinanceBillRepository, FakeBillRepository>();
         services.AddSingleton<IFinanceInvestmentRepository, FakeInvestmentRepository>();
+        services.AddSingleton<IFinanceInvestmentTransactionRepository, FakeInvestmentTransactionRepository>();
         services.AddSingleton<IFinanceDailyRepository, FakeDailyRepository>();
         services.AddSingleton<ISyncRunStore, FakeSyncRunStore>();
         return services;
