@@ -178,6 +178,104 @@ public sealed record FinanceInvestmentDocument
 
     /// <summary>Current balance.</summary>
     public decimal Balance { get; init; }
+
+    /// <summary>Pluggy's subtype as sent (<c>STOCK</c>, <c>CDB</c>, <c>TREASURY</c>…). Missing on older imports.</summary>
+    public string? Subtype { get; init; }
+
+    /// <summary>The asset's code: a ticker such as <c>PETR4</c>, or a fund's CNPJ.</summary>
+    public string? Code { get; init; }
+
+    /// <summary>The asset's ISIN.</summary>
+    public string? Isin { get; init; }
+
+    /// <summary>Currency code, normally <c>BRL</c>.</summary>
+    public string? Currency { get; init; }
+
+    /// <summary>Number of shares or quotas held.</summary>
+    public decimal? Quantity { get; init; }
+
+    /// <summary>Price of one share or quota on <see cref="PriceDate"/>.</summary>
+    public decimal? UnitPrice { get; init; }
+
+    /// <summary>The day <see cref="UnitPrice"/> refers to, <c>yyyy-MM-dd</c>.</summary>
+    public string? PriceDate { get; init; }
+
+    /// <summary>Gross value, taxes included (Pluggy's <c>amount</c>).</summary>
+    public decimal? GrossAmount { get; init; }
+
+    /// <summary>What was originally invested (Pluggy's <c>amountOriginal</c>).</summary>
+    public decimal? InvestedAmount { get; init; }
+
+    /// <summary>Gain, negative for a loss (Pluggy's <c>amountProfit</c>; Open Finance does not send it).</summary>
+    public decimal? Profit { get; init; }
+
+    /// <summary>Maturity day, <c>yyyy-MM-dd</c>, for fixed income.</summary>
+    public string? DueDate { get; init; }
+}
+
+/// <summary>What an investment movement was.</summary>
+public enum FinanceInvestmentTransactionType
+{
+    /// <summary>A purchase or application.</summary>
+    Buy,
+
+    /// <summary>A sale or withdrawal.</summary>
+    Sell,
+
+    /// <summary>Income paid by the asset: dividends, interest on equity, real estate fund rent, coupons.</summary>
+    Income,
+
+    /// <summary>A partial return of the principal.</summary>
+    Amortization,
+
+    /// <summary>A tax charged on the position.</summary>
+    Tax,
+
+    /// <summary>Custody moved between institutions.</summary>
+    Transfer,
+
+    /// <summary>Anything else Pluggy may add.</summary>
+    Other,
+}
+
+/// <summary>
+/// A movement of an investment (<c>finance_investment_transactions</c>): a buy, a sale, income… Unique key:
+/// <see cref="ProviderId"/>. The provider's description is not stored.
+/// </summary>
+public sealed record FinanceInvestmentTransactionDocument
+{
+    /// <summary>The provider's transaction id.</summary>
+    public string ProviderId { get; init; } = "";
+
+    /// <summary>The investment it belongs to (<see cref="FinanceInvestmentDocument.ProviderId"/>).</summary>
+    public string InvestmentId { get; init; } = "";
+
+    /// <summary>The Pluggy Item it belongs to.</summary>
+    public string ItemId { get; init; } = "";
+
+    /// <summary>The day it was made, <c>yyyy-MM-dd</c>.</summary>
+    public string Date { get; init; } = "";
+
+    /// <summary>The settlement day, <c>yyyy-MM-dd</c>.</summary>
+    public string? TradeDate { get; init; }
+
+    /// <summary>What it was.</summary>
+    public FinanceInvestmentTransactionType Type { get; init; }
+
+    /// <summary>Number of shares or quotas.</summary>
+    public decimal? Quantity { get; init; }
+
+    /// <summary>Price of one share or quota.</summary>
+    public decimal? UnitPrice { get; init; }
+
+    /// <summary>Gross value of the operation.</summary>
+    public decimal? Amount { get; init; }
+
+    /// <summary>Value with the expenses.</summary>
+    public decimal? NetAmount { get; init; }
+
+    /// <summary>Sum of the fees and taxes the provider itemized (brokerage, exchange, income tax, IOF…).</summary>
+    public decimal? Fees { get; init; }
 }
 
 /// <summary>

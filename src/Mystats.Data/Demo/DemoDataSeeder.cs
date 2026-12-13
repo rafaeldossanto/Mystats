@@ -18,6 +18,7 @@ public sealed class DemoDataSeeder
     private readonly IFinanceTransactionRepository _transactions;
     private readonly IFinanceBillRepository _bills;
     private readonly IFinanceInvestmentRepository _investments;
+    private readonly IFinanceInvestmentTransactionRepository _investmentTransactions;
     private readonly IFinanceDailyRepository _financeDaily;
     private readonly IAiDailyRepository _aiDaily;
     private readonly IAiStatusRepository _aiStatus;
@@ -37,6 +38,7 @@ public sealed class DemoDataSeeder
         IFinanceTransactionRepository transactions,
         IFinanceBillRepository bills,
         IFinanceInvestmentRepository investments,
+        IFinanceInvestmentTransactionRepository investmentTransactions,
         IFinanceDailyRepository financeDaily,
         IAiDailyRepository aiDaily,
         IAiStatusRepository aiStatus,
@@ -54,6 +56,7 @@ public sealed class DemoDataSeeder
         _transactions = transactions;
         _bills = bills;
         _investments = investments;
+        _investmentTransactions = investmentTransactions;
         _financeDaily = financeDaily;
         _aiDaily = aiDaily;
         _aiStatus = aiStatus;
@@ -81,6 +84,7 @@ public sealed class DemoDataSeeder
         await _transactions.UpsertAsync(data.Transactions.ToList(), cancellationToken).ConfigureAwait(false);
         await _bills.UpsertAsync(data.Bills.ToList(), cancellationToken).ConfigureAwait(false);
         await _investments.UpsertAsync(data.Investments.ToList(), cancellationToken).ConfigureAwait(false);
+        await _investmentTransactions.UpsertAsync(data.InvestmentTransactions.ToList(), cancellationToken).ConfigureAwait(false);
         await _financeDaily.UpsertAsync(data.FinanceDaily.ToList(), cancellationToken).ConfigureAwait(false);
         await _aiDaily.UpsertAsync(data.AiDaily.ToList(), cancellationToken).ConfigureAwait(false);
         await _aiStatus.UpsertAsync(data.AiStatus.ToList(), cancellationToken).ConfigureAwait(false);

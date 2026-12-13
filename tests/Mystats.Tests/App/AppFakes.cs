@@ -268,7 +268,19 @@ internal static class Samples
         new SpendingComparison(1200m, 1000m),
         [new CategorySpending("Mercado", 500m, 400m), new CategorySpending(null, 100m, 0m)],
         [new UpcomingBill("b1", "Banco Exemplo", "Cartão", "2026-12-05", "2026-11-28", 450m, 90m)],
-        [new TopExpense("2026-12-01", 300m, "COMPRA EXEMPLO", "Loja Exemplo", "Mercado")]);
+        [new TopExpense("2026-12-01", 300m, "COMPRA EXEMPLO", "Loja Exemplo", "Mercado")])
+    {
+        Investments =
+        [
+            new InvestmentPosition("inv-2", "CDB Exemplo", "FixedIncome", "CDB", null, 9752m, null, null, null, 9500m, null, null, "2027-06-01"),
+            new InvestmentPosition("inv-1", "Ação Exemplo", "Equity", "STOCK", "EXMP3", 248m, 10m, 24.8m, "2026-12-01", null, null, 21.4m, null),
+        ],
+        InvestmentMoves =
+        [
+            new InvestmentMove("inv-1", "Ação Exemplo", "EXMP3", "2026-11-05", InvestmentMoveKind.Buy, 10m, 21.4m, 214m, 4.9m),
+            new InvestmentMove("inv-1", "Ação Exemplo", "EXMP3", "2026-11-20", InvestmentMoveKind.Income, null, null, 3.2m, null),
+        ],
+    };
 
     public static FinanceOverview EmptyFinance() => new(
         null, null, null, null, null, null, [], new SpendingComparison(0, 0), [], [], []);

@@ -17,11 +17,14 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
     private const int SeriesDays = 90;
     private const int BillWindowDays = 60;
     private const int TopCount = 5;
+    private const int MoveCount = 15;
 
     private readonly IFinanceDailyRepository _daily;
     private readonly IFinanceTransactionRepository _transactions;
     private readonly IFinanceBillRepository _bills;
     private readonly IFinanceAccountRepository _accounts;
+    private readonly IFinanceInvestmentRepository _investments;
+    private readonly IFinanceInvestmentTransactionRepository _investmentTransactions;
     private readonly ISyncRunStore _runs;
     private readonly TimeProvider _time;
 
@@ -31,6 +34,8 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
         IFinanceTransactionRepository transactions,
         IFinanceBillRepository bills,
         IFinanceAccountRepository accounts,
+        IFinanceInvestmentRepository investments,
+        IFinanceInvestmentTransactionRepository investmentTransactions,
         ISyncRunStore runs,
         TimeProvider time)
     {
@@ -38,6 +43,8 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
         _transactions = transactions;
         _bills = bills;
         _accounts = accounts;
+        _investments = investments;
+        _investmentTransactions = investmentTransactions;
         _runs = runs;
         _time = time;
     }
@@ -148,6 +155,11 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
             });
         }
 
+        // Every movement is read: the average price of a position needs its buys from years ago.
+        IReadOnlyList<FinanceInvestmentDocument> investments = await _investments.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<FinanceInvestmentTransactionDocument> movements = await _investmentTransactions
+            .GetRangeAsync(null, today, null, cancellationToken).ConfigureAwait(false);
+
         return new FinanceOverview(
             lastSuccess,
             latest?.Day,
@@ -162,6 +174,8 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
             top)
         {
             Cards = cards,
+            Investments = InvestmentViews.Positions(investments, movements),
+            InvestmentMoves = InvestmentViews.Moves(investments, movements).Take(MoveCount).ToList(),
         };
     }
 

@@ -15,6 +15,9 @@ public static class CollectionNames
     /// <summary>Investments.</summary>
     public const string FinanceInvestments = "finance_investments";
 
+    /// <summary>Investment movements: buys, sales, income.</summary>
+    public const string FinanceInvestmentTransactions = "finance_investment_transactions";
+
     /// <summary>Daily balance and net worth snapshots.</summary>
     public const string FinanceDaily = "finance_daily";
 

@@ -131,7 +131,20 @@ internal static class Seed
         await host.Repo<IFinanceBillRepository>().UpsertAsync(
             [new FinanceBillDocument { ProviderId = "bill-1", AccountId = "acc-2", DueDate = "2026-03-25", ClosingDate = "2026-03-18", Total = 320m, Status = FinanceBillStatus.Closed }], ct);
         await host.Repo<IFinanceInvestmentRepository>().UpsertAsync(
-            [new FinanceInvestmentDocument { ProviderId = "inv-1", ItemId = "item-1", Name = "Tesouro Exemplo", Type = "FIXED_INCOME", Balance = 9000m }], ct);
+            [
+                new FinanceInvestmentDocument { ProviderId = "inv-1", ItemId = "item-1", Name = "Tesouro Exemplo", Type = "FIXED_INCOME", Balance = 9000m },
+                new FinanceInvestmentDocument
+                {
+                    ProviderId = "inv-2", ItemId = "item-1", Name = "Ação Exemplo", Type = "Equity", Subtype = "STOCK", Code = "EXMP3",
+                    Balance = 180m, Quantity = 15m, UnitPrice = 12m, PriceDate = "2026-03-19",
+                },
+            ], ct);
+        await host.Repo<IFinanceInvestmentTransactionRepository>().UpsertAsync(
+        [
+            new FinanceInvestmentTransactionDocument { ProviderId = "itx-1", InvestmentId = "inv-2", ItemId = "item-1", Date = "2026-03-02", Type = FinanceInvestmentTransactionType.Buy, Quantity = 10m, UnitPrice = 10m, Amount = 100m },
+            new FinanceInvestmentTransactionDocument { ProviderId = "itx-2", InvestmentId = "inv-2", ItemId = "item-1", Date = "2026-03-10", Type = FinanceInvestmentTransactionType.Buy, Quantity = 5m, UnitPrice = 13m, Amount = 65m, Fees = 1m },
+            new FinanceInvestmentTransactionDocument { ProviderId = "itx-3", InvestmentId = "inv-2", ItemId = "item-1", Date = "2026-03-15", Type = FinanceInvestmentTransactionType.Income, Amount = 3.5m },
+        ], ct);
         await host.Repo<IFinanceDailyRepository>().UpsertAsync(
         [
             new FinanceDailyDocument { Day = "2026-03-19", TotalBalance = 1400m, Invested = 9000m, CardDebt = 300m, NetWorth = 10100m },

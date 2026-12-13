@@ -19,6 +19,21 @@ public sealed record BillRow(string Title, string DueText, string TotalText, str
 /// <param name="AmountText">The amount (masked when values are hidden).</param>
 public sealed record ExpenseRow(string DateText, string Description, string? Category, string AmountText);
 
+/// <summary>An investment row.</summary>
+/// <param name="Title">Name and ticker.</param>
+/// <param name="Detail">Shares, price and average price (masked when values are hidden), or the kind.</param>
+/// <param name="BalanceText">Current balance (masked when values are hidden).</param>
+/// <param name="ResultText">Gain or loss against the invested amount, or <c>null</c> when unknown.</param>
+/// <param name="ResultTone">How the result is colored.</param>
+public sealed record InvestmentRow(string Title, string Detail, string BalanceText, string? ResultText, Tone ResultTone);
+
+/// <summary>An investment movement row.</summary>
+/// <param name="DateText">Day and month.</param>
+/// <param name="Title">What it was and on which asset.</param>
+/// <param name="Detail">Shares times price, or <c>null</c> (masked when values are hidden).</param>
+/// <param name="AmountText">The amount (masked when values are hidden).</param>
+public sealed record InvestmentMoveRow(string DateText, string Title, string? Detail, string AmountText);
+
 /// <summary>The Finance area: net worth, month spending, upcoming bills and the biggest expenses.</summary>
 public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
 {
@@ -92,6 +107,18 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
     [ObservableProperty]
     private IReadOnlyList<ExpenseRow> _topExpenses = [];
 
+    /// <summary>The investments held, largest first.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<InvestmentRow> _investments = [];
+
+    /// <summary>The latest investment movements.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<InvestmentMoveRow> _investmentMoves = [];
+
+    /// <summary>Whether there is any investment or movement to show.</summary>
+    [ObservableProperty]
+    private bool _hasInvestments;
+
     /// <inheritdoc />
     protected override Task<FinanceOverview> QueryAsync() => _query.GetAsync();
 
@@ -106,7 +133,8 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
             || overview.NetWorthSeries.Count > 0
             || overview.SpendingByCategory.Count > 0
             || overview.UpcomingBills.Count > 0
-            || overview.TopExpenses.Count > 0;
+            || overview.TopExpenses.Count > 0
+            || overview.Investments.Count > 0;
 
         NetWorthText = Display.Money(overview.NetWorth);
         BalanceText = Display.Money(overview.TotalBalance);
@@ -152,6 +180,10 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
             Display.Sensitive(string.IsNullOrWhiteSpace(e.Merchant) ? e.Description : e.Merchant),
             e.Category,
             Display.Money(e.Amount))).ToList();
+
+        Investments = overview.Investments.Select(ToRow).ToList();
+        InvestmentMoves = overview.InvestmentMoves.Select(ToRow).ToList();
+        HasInvestments = Investments.Count > 0 || InvestmentMoves.Count > 0;
 
         CardHeadline = NetWorthText;
         CategorySpending? topCategory = overview.SpendingByCategory.FirstOrDefault(c => c.Current > 0);
@@ -200,6 +232,60 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
         double rounded = Math.Round(change.Value, MidpointRounding.AwayFromZero);
         return (text, rounded > 0 ? Tone.Warning : rounded < 0 ? Tone.Good : Tone.Neutral);
     }
+
+    private InvestmentRow ToRow(InvestmentPosition position)
+    {
+        string title = position.Code is { } code && !string.Equals(code, position.Name, StringComparison.OrdinalIgnoreCase)
+            ? $"{position.Name} · {code}"
+            : position.Name;
+        var parts = new List<string>();
+        if (position.Quantity is { } quantity && quantity > 0)
+        {
+            string held = Shares(quantity, position.Subtype);
+            parts.Add(position.UnitPrice is { } price ? $"{held} × {PtBr.Money(price)}" : held);
+            if (position.AveragePrice is { } average)
+            {
+                parts.Add("preço médio " + PtBr.Money(average));
+            }
+        }
+
+        string detail = parts.Count == 0
+            ? KindLabel(position.Kind) + (position.DueDate is { } due ? " · vence " + PtBr.ShortDay(due) : string.Empty)
+            : Display.Sensitive(string.Join(" · ", parts));
+
+        decimal? cost = position.AveragePrice is { } avg && position.Quantity is { } q ? avg * q : position.InvestedAmount;
+        decimal? result = position.Profit ?? (cost is { } c && c > 0 ? position.Balance - c : null);
+        string? resultText = result is { } r ? (r >= 0 ? "+" : "−") + Display.Money(Math.Abs(r)) : null;
+        return new InvestmentRow(title, detail, Display.Money(position.Balance), resultText,
+            result is null || result == 0 ? Tone.Neutral : result > 0 ? Tone.Good : Tone.Bad);
+    }
+
+    private InvestmentMoveRow ToRow(InvestmentMove move)
+    {
+        string asset = move.Code ?? move.Name;
+        string? detail = move.Quantity is { } q && q > 0
+            ? Display.Sensitive(Shares(q, null) + (move.UnitPrice is { } price ? " × " + PtBr.Money(price) : string.Empty)
+                + (move.Fees is { } fees && fees > 0 ? " · taxas " + PtBr.Money(fees) : string.Empty))
+            : null;
+        return new InvestmentMoveRow(PtBr.ShortDay(move.Date), $"{InvestmentRules.Label(move.Kind)} · {asset}", detail, Display.Money(move.Amount));
+    }
+
+    private static string Shares(decimal quantity, string? subtype)
+    {
+        bool stock = subtype is "STOCK" or "BDR";
+        string number = quantity.ToString("#,##0.######", PtBr.Culture);
+        return quantity == 1 ? $"{number} {(stock ? "ação" : "cota")}" : $"{number} {(stock ? "ações" : "cotas")}";
+    }
+
+    private static string KindLabel(string? kind) => kind switch
+    {
+        "Treasury" => "Tesouro",
+        "Retirement" => "Previdência",
+        "FixedIncome" => "Renda fixa",
+        "Fund" => "Fundo",
+        "Equity" => "Renda variável",
+        _ => "Investimento",
+    };
 
     private static string MonthLabel(BillMonth month) =>
         DayKey.Parse(month.Month + "-01").ToString("MMM/yyyy", PtBr.Culture);

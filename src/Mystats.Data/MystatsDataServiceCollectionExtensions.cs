@@ -29,6 +29,7 @@ public static class MystatsDataServiceCollectionExtensions
         services.TryAddSingleton<IFinanceTransactionRepository, FinanceTransactionRepository>();
         services.TryAddSingleton<IFinanceBillRepository, FinanceBillRepository>();
         services.TryAddSingleton<IFinanceInvestmentRepository, FinanceInvestmentRepository>();
+        services.TryAddSingleton<IFinanceInvestmentTransactionRepository, FinanceInvestmentTransactionRepository>();
         services.TryAddSingleton<IFinanceDailyRepository, FinanceDailyRepository>();
         services.TryAddSingleton<IAiDailyRepository, AiDailyRepository>();
         services.TryAddSingleton<IAiStatusRepository, AiStatusRepository>();

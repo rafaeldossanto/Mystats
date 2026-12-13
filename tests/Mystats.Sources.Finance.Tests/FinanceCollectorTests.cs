@@ -20,6 +20,7 @@ public sealed class FinanceCollectorTests
     private readonly FakeTransactionRepository _transactions = new();
     private readonly FakeBillRepository _bills = new();
     private readonly FakeInvestmentRepository _investments = new();
+    private readonly FakeInvestmentTransactionRepository _investmentTransactions = new();
     private readonly FakeDailyRepository _daily = new();
     private readonly FakeSyncRunStore _runs = new();
     private FakeSecretStore _secrets = FakeSecretStore.WithCredentials();
@@ -38,12 +39,14 @@ public sealed class FinanceCollectorTests
                 return FakePluggyHandler.Json(json);
             })
             .OnGet("/bills", Fixtures.Bills)
-            .OnGet("/investments", Fixtures.Investments);
+            .OnGet("/investments", Fixtures.Investments)
+            .OnGet("/investments/inv-0001/transactions", Fixtures.EmptyPage)
+            .OnGet("/investments/inv-0002/transactions", Fixtures.EmptyPage);
     }
 
     private FinanceCollector Collector() => new(
         new PluggyClient(new HttpClient(_handler) { BaseAddress = PluggyClient.BaseAddress }, _secrets, _time),
-        _accounts, _transactions, _bills, _investments, _daily, _runs);
+        _accounts, _transactions, _bills, _investments, _investmentTransactions, _daily, _runs);
 
     private CollectionContext Context(params string[] itemIds) => new(
         new MystatsSettings { Finance = new FinanceSettings { PluggyItemIds = itemIds } },
@@ -310,12 +313,50 @@ public sealed class FinanceCollectorTests
     {
         var collector = new FinanceCollector(
             new PluggyClient(new HttpClient(new ThrowingHandler(_ => new HttpRequestException("down"))) { BaseAddress = PluggyClient.BaseAddress }, _secrets, _time),
-            _accounts, _transactions, _bills, _investments, _daily, _runs);
+            _accounts, _transactions, _bills, _investments, _investmentTransactions, _daily, _runs);
 
         CollectorException error = await Assert.ThrowsAsync<CollectorException>(
             () => collector.CollectAsync(Context(Fixtures.ItemId), CancellationToken.None));
 
         Assert.Equal(CollectorErrorKind.Network, error.Kind);
+    }
+
+    // ---- investment movements ----
+
+    [Fact]
+    public async Task Reads_the_whole_history_of_a_new_investment_then_only_the_window()
+    {
+        _handler.OnGet("/investments/inv-0001/transactions", Fixtures.InvestmentTransactions);
+
+        await Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None);
+
+        Assert.DoesNotContain("from=", Assert.Single(_handler.RequestsTo("/investments/inv-0001/transactions")).Query, StringComparison.Ordinal);
+        Assert.Equal(2, _investmentTransactions.Stored.Count);
+        FinanceInvestmentTransactionDocument buy = _investmentTransactions.Stored["itx-0001"];
+        Assert.Equal(("inv-0001", Fixtures.ItemId, "2026-11-05", FinanceInvestmentTransactionType.Buy), (buy.InvestmentId, buy.ItemId, buy.Date, buy.Type));
+        Assert.Equal((10m, 10.5m, 105m, 4.9m), (buy.Quantity, buy.UnitPrice, buy.Amount, buy.Fees));
+
+        _time.Advance(TimeSpan.FromHours(7));
+        await Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None);
+
+        string again = _handler.RequestsTo("/investments/inv-0001/transactions")[1].Query;
+        Assert.Contains("from=", again, StringComparison.Ordinal);
+        Assert.Contains("to=2026-12-02", again, StringComparison.Ordinal);
+        // inv-0002 never had a movement, so it is still read whole.
+        Assert.DoesNotContain("from=", _handler.RequestsTo("/investments/inv-0002/transactions")[1].Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Refused_investment_movements_do_not_fail_the_collection()
+    {
+        _investmentTransactions.Stored["itx-old"] = new FinanceInvestmentTransactionDocument { ProviderId = "itx-old", InvestmentId = "inv-0001" };
+        _handler.OnGet("/investments/inv-0001/transactions", _ => FakePluggyHandler.Status(HttpStatusCode.Forbidden));
+
+        await Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None);
+
+        Assert.Equal(10000.00m, _investments.Stored["inv-0001"].Balance);
+        Assert.Equal("itx-old", Assert.Single(_investmentTransactions.Stored.Keys));
+        Assert.Empty(_handler.RequestsTo("/investments/inv-0002/transactions"));
     }
 
     [Fact]

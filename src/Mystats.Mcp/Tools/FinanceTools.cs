@@ -28,6 +28,7 @@ public sealed class FinanceTools
     private readonly IFinanceAccountRepository _accounts;
     private readonly IFinanceBillRepository _bills;
     private readonly IFinanceInvestmentRepository _investments;
+    private readonly IFinanceInvestmentTransactionRepository _investmentTransactions;
     private readonly IFinanceDailyRepository _daily;
     private readonly ArchiveReader _archive;
     private readonly FieldReader _fields;
@@ -39,6 +40,7 @@ public sealed class FinanceTools
         IFinanceAccountRepository accounts,
         IFinanceBillRepository bills,
         IFinanceInvestmentRepository investments,
+        IFinanceInvestmentTransactionRepository investmentTransactions,
         IFinanceDailyRepository daily,
         ArchiveReader archive,
         FieldReader fields,
@@ -48,6 +50,7 @@ public sealed class FinanceTools
         _accounts = accounts;
         _bills = bills;
         _investments = investments;
+        _investmentTransactions = investmentTransactions;
         _daily = daily;
         _archive = archive;
         _fields = fields;
@@ -304,16 +307,78 @@ public sealed class FinanceTools
 
     /// <summary>Investments.</summary>
     [McpServerTool(Name = "finance_investments", Title = "Investimentos", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Investimentos com nome, tipo, saldo atual e a parte de cada um no total investido.")]
+    [Description(
+        "Investimentos com nome, tipo, código do ativo (ticker, ou CNPJ de fundo), saldo atual e a parte de cada um no total investido. " +
+        "Quando a corretora informa: quantidade de cotas ou ações, preço da cota e o dia desse preço, valor bruto, valor aplicado, " +
+        "resultado e vencimento. average_price é o preço médio de compra calculado pelas movimentações guardadas (compras somam valor e taxas, " +
+        "vendas tiram cotas pelo preço médio); fica vazio sem compras com quantidade. Campos vazios: a corretora não mandou.")]
     public async Task<string> Investments(CancellationToken cancellationToken)
     {
         IReadOnlyList<FinanceInvestmentDocument> investments = await _investments.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<FinanceInvestmentTransactionDocument> movements = await _investmentTransactions
+            .GetRangeAsync(null, null, null, cancellationToken).ConfigureAwait(false);
+        ILookup<string, InvestmentMove> moves = InvestmentViews.Moves(investments, movements).ToLookup(m => m.InvestmentId, StringComparer.Ordinal);
         decimal total = investments.Sum(i => i.Balance);
         List<InvestmentResult> items = investments
             .OrderByDescending(i => i.Balance)
-            .Select(i => new InvestmentResult(i.ProviderId, i.Name, i.Type, i.Balance, Figures.Percent(i.Balance, total)))
+            .Select(i => new InvestmentResult(
+                i.ProviderId, i.Name, i.Type, i.Subtype, i.Code, i.Balance, Figures.Percent(i.Balance, total), i.Currency,
+                i.Quantity, i.UnitPrice, i.PriceDate, InvestmentRules.AveragePrice(moves[i.ProviderId]),
+                i.GrossAmount, i.InvestedAmount, i.Profit, i.DueDate, moves[i.ProviderId].Count()))
             .ToList();
         return McpJson.WriteList(items, false);
+    }
+
+    /// <summary>Investment movements: buys, sales, income.</summary>
+    [McpServerTool(Name = "finance_investment_transactions", Title = "Movimentações de investimentos", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Movimentações dos investimentos, da mais recente para a mais antiga: compra (buy), venda (sell), rendimento (income: dividendos, JCP, " +
+        "aluguel de FII, cupons), amortização, imposto e transferência, com o ativo (nome e código), a quantidade de cotas ou ações, o preço " +
+        "unitário, o valor bruto, o valor líquido e as taxas, quando a corretora informa. Filtra por investimento, por texto no nome ou no código " +
+        "(por exemplo PETR4) e por tipo. Os totais (bought, sold, income) somam tudo o que casou no período, mesmo além do limit.")]
+    public async Task<string> InvestmentTransactions(
+        [Description("Dia inicial, yyyy-MM-dd. Padrão: 30 dias antes de to.")] string? from = null,
+        [Description("Dia final, yyyy-MM-dd. Padrão: hoje.")] string? to = null,
+        [Description("Um mês inteiro, yyyy-MM, no lugar de from/to.")] string? month = null,
+        [Description("Só as movimentações deste investimento (investment_id de finance_investments).")] string? investment_id = null,
+        [Description("Texto a procurar no nome ou no código do ativo, por exemplo petr4.")] string? query = null,
+        [Description("buy, sell, income, amortization, tax, transfer ou other.")] string? type = null,
+        [Description("Máximo de itens, de 1 a 1000. Padrão: 200.")] int? limit = null,
+        CancellationToken cancellationToken = default)
+    {
+        DayPeriod period = ToolInput.Period(from, to, month, _time);
+        string? investmentId = ToolInput.Identifier(investment_id, nameof(investment_id));
+        string? text = ToolInput.Text(query, nameof(query)) is { } q ? ToolInput.Fold(q) : null;
+        InvestmentMoveKind? kind = type is null ? null : ToolInput.Choice(type, nameof(type), "buy",
+            "buy", "sell", "income", "amortization", "tax", "transfer", "other") switch
+        {
+            "buy" => InvestmentMoveKind.Buy,
+            "sell" => InvestmentMoveKind.Sell,
+            "income" => InvestmentMoveKind.Income,
+            "amortization" => InvestmentMoveKind.Amortization,
+            "tax" => InvestmentMoveKind.Tax,
+            "transfer" => InvestmentMoveKind.Transfer,
+            _ => InvestmentMoveKind.Other,
+        };
+        int max = ToolInput.Limit(limit);
+
+        IReadOnlyList<FinanceInvestmentDocument> investments = await _investments.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<FinanceInvestmentTransactionDocument> movements = await _investmentTransactions
+            .GetRangeAsync(period.From, period.To, investmentId, cancellationToken).ConfigureAwait(false);
+        List<InvestmentMove> matched = InvestmentViews.Moves(investments, movements)
+            .Where(m => kind is null || m.Kind == kind)
+            .Where(m => text is null || ToolInput.Fold(m.Name).Contains(text, StringComparison.Ordinal)
+                || (m.Code is { } code && ToolInput.Fold(code).Contains(text, StringComparison.Ordinal)))
+            .ToList();
+        List<InvestmentMoveResult> items = matched.Take(max).Select(m => new InvestmentMoveResult(
+            m.Date, Name(m.Kind), InvestmentRules.Label(m.Kind), m.InvestmentId, m.Name, m.Code, m.Quantity, m.UnitPrice, m.Amount,
+            m.NetAmount, m.Fees)).ToList();
+        decimal Sum(InvestmentMoveKind k) => matched.Where(m => m.Kind == k).Sum(m => m.Amount ?? 0m);
+        return McpJson.WriteFitted(items, matched.Count > max, (fitted, cut) => new InvestmentMovesResult(
+            period.From, period.To, fitted.Count, cut, matched.Count,
+            Sum(InvestmentMoveKind.Buy), Sum(InvestmentMoveKind.Sell), Sum(InvestmentMoveKind.Income), fitted));
+
+        static string Name(InvestmentMoveKind k) => k.ToString().ToLowerInvariant();
     }
 
     /// <summary>Daily balance snapshots.</summary>
@@ -523,7 +588,18 @@ public sealed class FinanceTools
     private sealed record BillResult(
         string BillId, string AccountId, string? Account, string DueDate, string? ClosingDate, decimal Total, decimal? MinimumPayment, FinanceBillStatus Status);
 
-    private sealed record InvestmentResult(string InvestmentId, string Name, string? Type, decimal Balance, double? SharePercent);
+    private sealed record InvestmentResult(
+        string InvestmentId, string Name, string? Type, string? Subtype, string? Code, decimal Balance, double? SharePercent, string? Currency,
+        decimal? Quantity, decimal? UnitPrice, string? PriceDate, decimal? AveragePrice, decimal? GrossAmount, decimal? InvestedAmount,
+        decimal? Profit, string? DueDate, int Movements);
+
+    private sealed record InvestmentMoveResult(
+        string Date, string Type, string TypeLabel, string InvestmentId, string Name, string? Code, decimal? Quantity, decimal? UnitPrice,
+        decimal? Amount, decimal? NetAmount, decimal? Fees);
+
+    private sealed record InvestmentMovesResult(
+        string From, string To, int Count, bool Truncated, int Matched, decimal Bought, decimal Sold, decimal Income,
+        IReadOnlyList<InvestmentMoveResult> Items);
 
     private sealed record DailyResult(string Day, decimal TotalBalance, decimal Invested, decimal CardDebt, decimal NetWorth);
 }

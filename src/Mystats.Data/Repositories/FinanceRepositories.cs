@@ -284,6 +284,73 @@ public sealed class FinanceInvestmentRepository : RepositoryBase<FinanceInvestme
         await Collection.Find(FilterDefinition<FinanceInvestmentDocument>.Empty).ToListAsync(cancellationToken).ConfigureAwait(false);
 }
 
+/// <summary>Investment movements (<c>finance_investment_transactions</c>).</summary>
+public interface IFinanceInvestmentTransactionRepository
+{
+    /// <summary>Upserts by <c>providerId</c>. Returns the number submitted.</summary>
+    Task<int> UpsertAsync(IReadOnlyCollection<FinanceInvestmentTransactionDocument> transactions, CancellationToken cancellationToken = default);
+
+    /// <summary>The ids of the investments that already have at least one movement stored.</summary>
+    Task<IReadOnlySet<string>> GetInvestmentIdsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Movements from <paramref name="fromDay"/> to <paramref name="toDay"/> (both included, either may be <c>null</c> for no
+    /// bound), newest first, optionally of one investment.
+    /// </summary>
+    Task<IReadOnlyList<FinanceInvestmentTransactionDocument>> GetRangeAsync(
+        string? fromDay, string? toDay, string? investmentId = null, CancellationToken cancellationToken = default);
+}
+
+/// <inheritdoc cref="IFinanceInvestmentTransactionRepository" />
+public sealed class FinanceInvestmentTransactionRepository : RepositoryBase<FinanceInvestmentTransactionDocument>, IFinanceInvestmentTransactionRepository
+{
+    /// <summary>Creates the repository.</summary>
+    public FinanceInvestmentTransactionRepository(MystatsDatabase database)
+        : base(database, CollectionNames.FinanceInvestmentTransactions)
+    {
+    }
+
+    /// <inheritdoc />
+    public Task<int> UpsertAsync(IReadOnlyCollection<FinanceInvestmentTransactionDocument> transactions, CancellationToken cancellationToken = default) =>
+        UpsertManyAsync(transactions, d => Builders<FinanceInvestmentTransactionDocument>.Filter.Eq(x => x.ProviderId, d.ProviderId), cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlySet<string>> GetInvestmentIdsAsync(CancellationToken cancellationToken = default)
+    {
+        using IAsyncCursor<string> cursor = await Collection
+            .DistinctAsync(x => x.InvestmentId, FilterDefinition<FinanceInvestmentTransactionDocument>.Empty, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        return (await cursor.ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<FinanceInvestmentTransactionDocument>> GetRangeAsync(
+        string? fromDay, string? toDay, string? investmentId = null, CancellationToken cancellationToken = default)
+    {
+        FilterDefinitionBuilder<FinanceInvestmentTransactionDocument> f = Builders<FinanceInvestmentTransactionDocument>.Filter;
+        var filters = new List<FilterDefinition<FinanceInvestmentTransactionDocument>>();
+        if (fromDay is not null)
+        {
+            filters.Add(f.Gte(x => x.Date, fromDay));
+        }
+
+        if (toDay is not null)
+        {
+            filters.Add(f.Lte(x => x.Date, toDay));
+        }
+
+        if (investmentId is not null)
+        {
+            filters.Add(f.Eq(x => x.InvestmentId, investmentId));
+        }
+
+        return await Collection
+            .Find(filters.Count == 0 ? f.Empty : f.And(filters))
+            .SortByDescending(x => x.Date).ThenBy(x => x.ProviderId)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+}
+
 /// <summary>Daily snapshots (<c>finance_daily</c>).</summary>
 public interface IFinanceDailyRepository
 {

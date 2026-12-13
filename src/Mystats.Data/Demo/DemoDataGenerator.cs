@@ -23,6 +23,9 @@ public sealed record DemoDataSet
     /// <summary>Investments.</summary>
     public IReadOnlyList<FinanceInvestmentDocument> Investments { get; init; } = [];
 
+    /// <summary>Investment movements: the buys behind the positions and a dividend.</summary>
+    public IReadOnlyList<FinanceInvestmentTransactionDocument> InvestmentTransactions { get; init; } = [];
+
     /// <summary>Daily snapshots.</summary>
     public IReadOnlyList<FinanceDailyDocument> FinanceDaily { get; init; } = [];
 
@@ -98,6 +101,7 @@ public static class DemoDataGenerator
 
         (List<FinanceTransactionData> transactions, List<FinanceDailyDocument> daily, decimal card, decimal checking, decimal savings, decimal invested) = Finance(days, today);
         List<FinanceBillDocument> bills = Bills(transactions, today);
+        List<FinanceInvestmentDocument> investments = Investments(invested, today);
         DemoDataSet finance = new()
         {
             Accounts =
@@ -108,11 +112,8 @@ public static class DemoDataGenerator
             ],
             Transactions = transactions,
             Bills = bills,
-            Investments =
-            [
-                new FinanceInvestmentDocument { ProviderId = "demo-investment-treasury", ItemId = "demo-item-1", Name = "Tesouro Exemplo", Type = "FIXED_INCOME", Balance = Math.Round(invested * 0.6m, 2) },
-                new FinanceInvestmentDocument { ProviderId = "demo-investment-cdb", ItemId = "demo-item-1", Name = "CDB Exemplo", Type = "FIXED_INCOME", Balance = Math.Round(invested * 0.4m, 2) },
-            ],
+            Investments = investments,
+            InvestmentTransactions = InvestmentTransactions(investments, today),
             FinanceDaily = daily,
         };
 
@@ -134,6 +135,46 @@ public static class DemoDataGenerator
                 return new SyncRun(source, started, started.AddSeconds(3), SyncRunStatus.Ok, null, null, 10 + i);
             })).ToList(),
         };
+    }
+
+    private const string StockId = "demo-investment-stock";
+    private const decimal StockPrice = 24.80m;
+
+    // Three positions that add up to the invested total of the daily snapshots: a treasury bond, a CDB and a stock with a
+    // quantity and a price, so the screen shows shares and an average price. No random draw: the rest of the data stays put.
+    private static List<FinanceInvestmentDocument> Investments(decimal invested, string today)
+    {
+        decimal treasury = Math.Round(invested * 0.6m, 2);
+        decimal cdb = Math.Round(invested * 0.25m, 2);
+        decimal stock = invested - treasury - cdb;
+        decimal shares = Math.Max(1m, Math.Floor(stock / StockPrice));
+        return
+        [
+            new FinanceInvestmentDocument { ProviderId = "demo-investment-treasury", ItemId = "demo-item-1", Name = "Tesouro Exemplo", Type = "Treasury", Subtype = "TREASURY", Balance = treasury, InvestedAmount = Math.Round(treasury * 0.93m, 2), DueDate = DayKey.AddDays(today, 900) },
+            new FinanceInvestmentDocument { ProviderId = "demo-investment-cdb", ItemId = "demo-item-1", Name = "CDB Exemplo", Type = "FixedIncome", Subtype = "CDB", Balance = cdb, InvestedAmount = Math.Round(cdb * 0.97m, 2), DueDate = DayKey.AddDays(today, 400) },
+            new FinanceInvestmentDocument { ProviderId = StockId, ItemId = "demo-item-1", Name = "Ação Exemplo", Type = "Equity", Subtype = "STOCK", Code = "EXMP3", Currency = "BRL", Balance = stock, Quantity = shares, UnitPrice = Math.Round(stock / shares, 2), PriceDate = today },
+        ];
+    }
+
+    private static List<FinanceInvestmentTransactionDocument> InvestmentTransactions(List<FinanceInvestmentDocument> investments, string today)
+    {
+        FinanceInvestmentDocument stock = investments.Single(i => i.ProviderId == StockId);
+        decimal first = Math.Floor(stock.Quantity!.Value * 0.6m);
+        decimal second = stock.Quantity.Value - first;
+        FinanceInvestmentTransactionDocument Move(string id, string investment, int daysAgo, FinanceInvestmentTransactionType type, decimal? quantity, decimal? price, decimal amount, decimal? fees = null) => new()
+        {
+            ProviderId = id, InvestmentId = investment, ItemId = "demo-item-1", Date = DayKey.AddDays(today, -daysAgo), Type = type,
+            Quantity = quantity, UnitPrice = price, Amount = amount, Fees = fees,
+        };
+
+        return
+        [
+            Move("demo-move-treasury", "demo-investment-treasury", 85, FinanceInvestmentTransactionType.Buy, null, null, investments[0].InvestedAmount!.Value),
+            Move("demo-move-cdb", "demo-investment-cdb", 70, FinanceInvestmentTransactionType.Buy, null, null, investments[1].InvestedAmount!.Value),
+            Move("demo-move-stock-1", StockId, 60, FinanceInvestmentTransactionType.Buy, first, 21.40m, first * 21.40m, 4.90m),
+            Move("demo-move-stock-2", StockId, 25, FinanceInvestmentTransactionType.Buy, second, 23.90m, second * 23.90m, 4.90m),
+            Move("demo-move-stock-dividend", StockId, 8, FinanceInvestmentTransactionType.Income, null, null, Math.Round(stock.Quantity.Value * 0.35m, 2)),
+        ];
     }
 
     /// <summary>A number in [0, 1) that depends only on the seed and the key.</summary>

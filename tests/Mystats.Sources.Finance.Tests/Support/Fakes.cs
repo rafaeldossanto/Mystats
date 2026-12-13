@@ -205,6 +205,32 @@ internal sealed class FakeBillRepository : IFinanceBillRepository
         throw new NotSupportedException();
 }
 
+internal sealed class FakeInvestmentTransactionRepository : IFinanceInvestmentTransactionRepository
+{
+    public Dictionary<string, FinanceInvestmentTransactionDocument> Stored { get; } = new(StringComparer.Ordinal);
+
+    public Task<int> UpsertAsync(IReadOnlyCollection<FinanceInvestmentTransactionDocument> transactions, CancellationToken cancellationToken = default)
+    {
+        foreach (FinanceInvestmentTransactionDocument transaction in transactions)
+        {
+            Stored[transaction.ProviderId] = transaction;
+        }
+
+        return Task.FromResult(transactions.Count);
+    }
+
+    public Task<IReadOnlySet<string>> GetInvestmentIdsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlySet<string>>(Stored.Values.Select(t => t.InvestmentId).ToHashSet(StringComparer.Ordinal));
+
+    public Task<IReadOnlyList<FinanceInvestmentTransactionDocument>> GetRangeAsync(
+        string? fromDay, string? toDay, string? investmentId = null, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<FinanceInvestmentTransactionDocument>>(Stored.Values
+            .Where(t => (fromDay is null || string.CompareOrdinal(t.Date, fromDay) >= 0) && (toDay is null || string.CompareOrdinal(t.Date, toDay) <= 0)
+                && (investmentId is null || t.InvestmentId == investmentId))
+            .OrderByDescending(t => t.Date, StringComparer.Ordinal)
+            .ToList());
+}
+
 internal sealed class FakeInvestmentRepository : IFinanceInvestmentRepository
 {
     public Dictionary<string, FinanceInvestmentDocument> Stored { get; } = new(StringComparer.Ordinal);
