@@ -71,8 +71,11 @@ A Pluggy só entrega faturas fechadas, então a fatura em andamento é estimada 
 
 - o ciclo começa no dia seguinte ao fechamento dessa fatura; o fechamento estimado e o vencimento estimado são o fechamento e o vencimento dela mais um mês (dia limitado ao fim do mês, 31/01 vira 28/02);
 - sem data de fechamento, usa-se o vencimento menos 7 dias; fechamento em fim de semana é mantido como veio;
-- o total é a soma das compras do cartão com data entre o início do ciclo e hoje, **menos** estornos e pagamentos recebidos (pagamentos de fatura ficam de fora da soma) e pode ficar negativo; um ciclo sem movimento dá zero;
-- não há vínculo transação–fatura na Pluggy: as compras são atribuídas ao ciclo pela data;
+- o total é a soma das compras do cartão com data entre o início do ciclo e hoje, **menos** estornos (pagamentos da fatura anterior ficam de fora), **mais as parcelas previstas**: para cada compra parcelada da última fatura fechada que ainda não terminou, a parcela seguinte entra pelo valor da anterior enquanto não for lançada (`CardBillCycles.Forecast`, em `CardBillForecast.cs`). A parcela lançada no ciclo substitui a prevista (mesma data de compra e mesmo plano), nunca as duas;
+- de cada lançamento do cartão guarda-se o `creditCardMetadata` da Pluggy: `billId`, data da compra, número e total de parcelas (`CardTransactionInfo`, sem número de cartão). Sem esses campos, "PARCELA 3/10" ou "PARC 03/10" na descrição dá o número da parcela. Lançamento com `billId` de uma fatura fechada fica nela; sem `billId`, vale a data;
+- para ter a fatura anterior inteira, a coleta lê os lançamentos do cartão dos últimos 3 meses (a reconciliação de apagados continua só na janela normal);
+- o saldo comprometido do cartão só substitui a soma quando é confiável: leitura completa há menos de 2 dias (`CardSourceAt`), em reais, limite − disponível igual ao saldo, faturas anteriores pagas e o pagamento da última conferido; dele se descontam as parcelas dos meses seguintes. Sem isso, a previsão fica marcada como desatualizada ou usa a soma dos lançamentos;
+- a fatura estimada aparece em "Próximas faturas" como **estimativa** (sem aviso de vencimento), e os totais são somados por mês de vencimento (`FinanceOverview.BillMonths`);
 - cartão sem nenhuma fatura fechada não tem fatura aberta nem próxima;
 - a próxima fatura é a de vencimento mais próximo com status `Closed` ou `Overdue`;
 - o limite disponível e o limite total vêm da conta do cartão (a Pluggy pode não informar).

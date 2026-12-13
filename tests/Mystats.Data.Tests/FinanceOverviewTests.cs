@@ -315,7 +315,11 @@ public class FinanceOverviewTests(MongoFixture mongo)
 
         CardOverview card = Assert.Single(overview.Cards);
         Assert.Equal(("card", "Banco Exemplo", 1500m, 5000m, 3500m), (card.AccountId, card.Institution, card.Debt, card.CreditLimit, card.AvailableCredit));
-        Assert.Equal(new OpenCardBill("2026-03-19", "2026-04-18", "2026-04-25", 150m, 3), card.OpenBill);
+        Assert.Equal(new OpenCardBill("2026-03-19", "2026-04-18", "2026-04-25", 150m, 3), card.OpenBill! with { Forecast = null });
+        Assert.False(card.OpenBill!.Forecast!.UsesBalance);
+        Assert.Equal([900m, 150m], overview.BillMonths.Select(m => m.Total));
+        Assert.False(overview.UpcomingBills[0].IsEstimate);
+        Assert.True(overview.UpcomingBills[1].IsEstimate);
         Assert.Equal(new UpcomingBill("mar", "Banco Exemplo", "card", "2026-03-25", "2026-03-18", 900m, null), card.NextBill);
     }
 
@@ -343,7 +347,10 @@ public class FinanceOverviewTests(MongoFixture mongo)
 
         FinanceOverview overview = await host.FinanceQuery.GetAsync(Ct);
 
-        Assert.Equal(new OpenCardBill("2025-12-04", "2026-01-03", "2026-01-10", 40m, 1), overview.Cards.Single().OpenBill);
+        OpenCardBill open = Assert.IsType<OpenCardBill>(overview.Cards.Single().OpenBill);
+        Assert.Equal(new OpenCardBill("2025-12-04", "2026-01-03", "2026-01-10", 40m, 1), open with { Forecast = null });
+        Assert.True(open.Forecast!.IsStale);
+        Assert.Empty(overview.UpcomingBills);
         Assert.Equal(0m, overview.MonthSpending.Current);
     }
 

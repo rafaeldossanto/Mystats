@@ -91,7 +91,7 @@ public static class AlertEvaluator
     private static void AddBills(List<AppAlert> alerts, FinanceOverview finance, string today, AlertSettings rules)
     {
         DateOnly todayDate = DayKey.Parse(today);
-        foreach (UpcomingBill bill in finance.UpcomingBills)
+        foreach (UpcomingBill bill in finance.UpcomingBills.Where(b => !b.IsEstimate))
         {
             int daysLeft = DayKey.Parse(bill.DueDate).DayNumber - todayDate.DayNumber;
             if (daysLeft < 0 || daysLeft > rules.BillDueDays)

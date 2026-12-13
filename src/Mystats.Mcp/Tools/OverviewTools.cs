@@ -72,7 +72,7 @@ public sealed class OverviewTools
             f.MonthSpending.Previous,
             Figures.Change(f.MonthSpending.Current, f.MonthSpending.Previous),
             f.SpendingByCategory.Take(5).Select(c => new CategoryGlance(c.Label, c.Current, c.Previous)).ToList(),
-            f.UpcomingBills.FirstOrDefault(),
+            f.UpcomingBills.FirstOrDefault(), f.BillMonths,
             f.LastSuccessAt);
 
         AiOverview a = snapshot.Ai;
@@ -211,7 +211,7 @@ public sealed class OverviewTools
     private sealed record FinanceGlance(
         string? AsOfDay, decimal? TotalBalance, decimal? Invested, decimal? CardDebt, decimal? NetWorth, decimal? NetWorthChange, string? NetWorthChangeSince,
         decimal MonthSpending, decimal MonthSpendingPrevious, double? MonthSpendingChangePercent, IReadOnlyList<CategoryGlance> TopCategories,
-        UpcomingBill? NextBill, DateTimeOffset? LastSuccessAt);
+        UpcomingBill? NextBill, IReadOnlyList<BillMonth> BillMonths, DateTimeOffset? LastSuccessAt);
 
     private sealed record AiProviderGlance(
         string Provider, long TokensToday, double? FiveHourPercent, DateTimeOffset? FiveHourResetsAt, double? WeeklyPercent, DateTimeOffset? WeeklyResetsAt,

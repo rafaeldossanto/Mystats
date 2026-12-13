@@ -80,6 +80,10 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
     [ObservableProperty]
     private ChartModel _categoryChart = ChartModel.Empty;
 
+    /// <summary>One total for each due month, including its estimate status.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<string> _billTotals = [];
+
     /// <summary>Unpaid bills, soonest first.</summary>
     [ObservableProperty]
     private IReadOnlyList<BillRow> _upcomingBills = [];
@@ -135,9 +139,11 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
             v => PtBr.Money((decimal)v));
 
         string today = DayKey.Today(Time);
+        IReadOnlyList<BillMonth> months = overview.BillMonths;
+        BillTotals = months.Select(m => $"{MonthLabel(m)} · {Display.Money(m.Total)}{EstimateLabel(m)}").ToList();
         UpcomingBills = overview.UpcomingBills.Select(b => new BillRow(
             BillTitle(b),
-            DescribeDue(b.DueDate, today),
+            BillDetail(b, today),
             Display.Money(b.Total),
             b.MinimumPayment is { } minimum ? "mínimo " + Display.Money(minimum) : null)).ToList();
 
@@ -149,7 +155,7 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
 
         CardHeadline = NetWorthText;
         CategorySpending? topCategory = overview.SpendingByCategory.FirstOrDefault(c => c.Current > 0);
-        UpcomingBill? next = overview.UpcomingBills.FirstOrDefault();
+        BillMonth? next = months.FirstOrDefault();
         CardLines =
         [
             new("Saldo", BalanceText),
@@ -157,7 +163,8 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
             new("Dívida no cartão", CardDebtText, overview.CardDebt > 0 ? Tone.Bad : Tone.Neutral),
             new("Gastos no mês", spending.Current == 0 && spending.Previous == 0 ? PtBr.Missing : SpendingText + (deltaText.Length > 0 ? " · " + deltaText : string.Empty), deltaTone),
             new("Maior categoria", topCategory is null ? PtBr.Missing : $"{topCategory.Label} · {Display.Money(topCategory.Current)}"),
-            new("Próxima fatura", next is null ? PtBr.Missing : $"{Display.Money(next.Total)} · {DescribeDue(next.DueDate, today)}"),
+            new(next is null ? "Próxima fatura" : "Faturas · " + MonthLabel(next),
+                next is null ? PtBr.Missing : Display.Money(next.Total) + EstimateLabel(next)),
         ];
 
         // The strip: net worth over the last 30 days and its change (money, so nothing is drawn while values are hidden).
@@ -192,6 +199,52 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
         string text = PtBr.SignedPercent(change.Value) + " vs. mês anterior";
         double rounded = Math.Round(change.Value, MidpointRounding.AwayFromZero);
         return (text, rounded > 0 ? Tone.Warning : rounded < 0 ? Tone.Good : Tone.Neutral);
+    }
+
+    private static string MonthLabel(BillMonth month) =>
+        DayKey.Parse(month.Month + "-01").ToString("MMM/yyyy", PtBr.Culture);
+
+    private static string EstimateLabel(BillMonth month) =>
+        month.IsStale ? " · estimativa desatualizada" : month.IsEstimate ? " · estimativa" : "";
+
+    private string BillDetail(UpcomingBill bill, string today)
+    {
+        if (!bill.IsEstimate)
+        {
+            return DescribeDue(bill.DueDate, today);
+        }
+
+        var lines = new List<string> { $"Previsão para {PtBr.ShortDay(bill.DueDate)}" };
+        if (bill.Forecast is { } f)
+        {
+            if (f.IsStale)
+            {
+                lines.Add("Dados incompletos ou desatualizados");
+            }
+
+            if (f.SourceDay is not null)
+            {
+                lines.Add($"Dados de {PtBr.ShortDay(f.SourceDay)}");
+            }
+
+            lines.Add(f.UsesBalance ? "Pelo saldo comprometido" : "Pelos lançamentos disponíveis");
+            if (f.ProjectedInstallments > 0)
+            {
+                lines.Add($"Parcelas previstas incluídas · {Display.Money(f.ProjectedInstallments)}");
+            }
+
+            if (f.UsesBalance && f.LaterInstallments > 0)
+            {
+                lines.Add($"Meses posteriores descontados · {Display.Money(f.LaterInstallments)}");
+            }
+
+            if (f.Difference != 0)
+            {
+                lines.Add($"Já incluído, sem detalhamento · {Display.Money(f.Difference)}");
+            }
+        }
+
+        return string.Join(Environment.NewLine, lines);
     }
 
     private static string BillTitle(UpcomingBill bill)

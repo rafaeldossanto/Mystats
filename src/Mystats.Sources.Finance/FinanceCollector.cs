@@ -155,12 +155,16 @@ internal sealed class FinanceCollector : ICollector
             .OfType<FinanceAccountDocument>()
             .ToList();
 
-        int written = await _accounts.UpsertAsync(accounts, cancellationToken).ConfigureAwait(false);
+        int written = 0;
 
         foreach (FinanceAccountDocument account in accounts)
         {
+            // Read the previous closed cycle even on upgrades from records without installment metadata.
+            // Keep the original, narrower reconciliation window for deletions.
+            bool isCard = account.Kind == FinanceAccountKind.CreditCard;
+            DateOnly readFrom = isCard && from > today.AddMonths(-3) ? today.AddMonths(-3) : from;
             IReadOnlyList<PluggyTransaction> pluggyTransactions =
-                await _client.GetTransactionsAsync(account.ProviderId, from, today, cancellationToken).ConfigureAwait(false);
+                await _client.GetTransactionsAsync(account.ProviderId, readFrom, today, cancellationToken).ConfigureAwait(false);
             List<FinanceTransactionData> transactions = pluggyTransactions
                 .Select(t => PluggyMapper.ToTransaction(t, account.ProviderId, account.Kind))
                 .OfType<FinanceTransactionData>()
@@ -168,7 +172,7 @@ internal sealed class FinanceCollector : ICollector
             written += await _transactions.UpsertAsync(transactions, cancellationToken).ConfigureAwait(false);
 
             // Only reached when the whole window was read: a failed read throws above and nothing is deleted.
-            if (canReconcile && pluggyTransactions.Count > 0)
+            if (canReconcile && transactions.Any(t => string.CompareOrdinal(t.Date, DayKey.ToText(from)) >= 0))
             {
                 string[] keep = pluggyTransactions.Select(t => t.Id).Where(id => !string.IsNullOrEmpty(id)).Select(id => id!).Distinct(StringComparer.Ordinal).ToArray();
                 DateOnly reconcileTo = ReconcilableTo(today);
@@ -180,7 +184,8 @@ internal sealed class FinanceCollector : ICollector
                 }
             }
 
-            if (account.Kind == FinanceAccountKind.CreditCard)
+            FinanceAccountDocument snapshot = account;
+            if (isCard)
             {
                 IReadOnlyList<PluggyBill>? pluggyBills = await _client.GetBillsAsync(account.ProviderId, cancellationToken).ConfigureAwait(false);
                 if (pluggyBills is not null)
@@ -190,8 +195,16 @@ internal sealed class FinanceCollector : ICollector
                         .OfType<FinanceBillDocument>()
                         .ToList();
                     written += await _bills.UpsertAsync(bills, cancellationToken).ConfigureAwait(false);
+                    if (canReconcile && transactions.Count == pluggyTransactions.Count && bills.Count == pluggyBills.Count
+                        && pluggyAccounts.Any(a => a.Id == account.ProviderId && a.Balance.HasValue))
+                    {
+                        snapshot = account with { CardSourceAt = item.LastUpdatedAt };
+                    }
                 }
             }
+
+            // Publish a fresh balance only after its transactions and bills were successfully read.
+            written += await _accounts.UpsertAsync([snapshot], cancellationToken).ConfigureAwait(false);
         }
 
         // A refused product (null) is left as it was: an empty list would look like "everything was withdrawn".

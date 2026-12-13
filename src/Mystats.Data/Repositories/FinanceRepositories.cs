@@ -31,6 +31,9 @@ public sealed record FinanceTransactionData
     /// <summary>Category.</summary>
     public string? Category { get; init; }
 
+    /// <summary>Card cycle and installment metadata, absent on older imports.</summary>
+    public CardTransactionInfo? Card { get; init; }
+
     /// <summary>Settled or pending.</summary>
     public FinanceTransactionStatus Status { get; init; }
 }
@@ -192,6 +195,7 @@ public sealed class FinanceTransactionRepository : RepositoryBase<FinanceTransac
         Direction = document.Direction,
         Description = _protector.Unprotect(document.DescriptionCipher, DescriptionContext),
         Merchant = document.MerchantCipher is null ? null : _protector.Unprotect(document.MerchantCipher, MerchantContext),
+        Card = document.Card,
         Category = document.Category,
         Status = document.Status,
     };
@@ -205,6 +209,7 @@ public sealed class FinanceTransactionRepository : RepositoryBase<FinanceTransac
         Direction = data.Direction,
         DescriptionCipher = _protector.Protect(data.Description, DescriptionContext),
         MerchantCipher = data.Merchant is null ? null : _protector.Protect(data.Merchant, MerchantContext),
+        Card = data.Card,
         Category = data.Category,
         Status = data.Status,
     };
