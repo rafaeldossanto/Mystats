@@ -71,7 +71,7 @@ Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Co
 - Zoom: Ctrl + mouse wheel (and Ctrl + "+" / "-" / "0") scales the whole window between 50% and 200% (`ZoomSteps`, Core) with a `LayoutTransform`, so the layout reflows and the font icons scale; the level is kept in `settings.zoom`, and a change of the zoom alone does not re-read the pages.
 - Look: night-blue backdrop, frosted cards with large corners (`Card`, `SolidCard` in `Themes/Theme.xaml`), big bold figures, a pill navigation bar. Colour stays in small marks: each area has one accent and an icon (`Controls/AreaLook.cs`) used in round badges, sparklines and bars.
 - Small commits in conventional style (`feat:`, `fix:`, `chore:`, `ci:`, `docs:`, `test:`, `refactor:`).
-- Branches: work on a branch, open the PR against `dev`. `main` receives only reviewed merges from `dev`.
+- Branches: commit directly on `dev` (no feature branches or worktrees unless the owner asks for one). Pull requests go only from `dev` to `main`, and `main` receives only those merges.
 - `Nullable` and `ImplicitUsings` are on, and `TreatWarningsAsErrors` is on: the build must have zero warnings.
 - Package versions live only in `Directory.Packages.props` (central package management). New dependencies need approval.
 - The submodule `external/MiniInfos` is never edited here; updating it means moving the pointer.
