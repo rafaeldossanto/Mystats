@@ -73,6 +73,7 @@
   <conv:InverseBooleanToVisibilityConverter x:Key="NotBoolVisible" />
   <conv:NotConverter x:Key="Not" />
   <conv:PageWidthConverter x:Key="PageWidth" />
+  <conv:NarrowerThanConverter x:Key="NarrowerThan" />
   <conv:EnumEqualsVisibilityConverter x:Key="EnumVisible" />
   <conv:StringNotEmptyVisibilityConverter x:Key="TextVisible" />
   <conv:NotNullVisibilityConverter x:Key="NotNullVisible" />

@@ -10,7 +10,7 @@ Mystats is an open source Windows dashboard (.NET 10 + WPF) that gathers finance
 
 - **Public repository.** Nothing personal in commits, PRs, docs, fixtures or screenshots. Use fictitious names (`Ana`), invented values, `example.com` domains and fake IDs.
 - **Configuration in one place.** Environment variables and the credential vault are read only in `Mystats.Core/Config`. Everything else receives injected config.
-- **Secrets live in the Windows Credential Manager**, with environment variables as an alternative: Pluggy credentials, Cloudflare token, Google client and refresh token, MongoDB connection string. Never in a repository file or in `settings.json`.
+- **Secrets live in the Windows Credential Manager**, with environment variables as an alternative: Pluggy credentials, Cloudflare token, Google client and refresh token, the Stripe key of each site, MongoDB connection string. Never in a repository file or in `settings.json`.
 - **No secret has a default value** in code, tests, fixtures or `compose.yaml`. `.env.example` has names only. `.env*` stays out of git.
 - **Never log or display** a secret, token, connection string, transaction description or health value. The Settings screen writes to the vault and only shows "configured".
 - **Execution sessions do not read real data**: not the local Mongo, not `%APPDATA%\Mystats`, `%LOCALAPPDATA%\Mystats`, the former `%APPDATA%\Allstats`, `%LOCALAPPDATA%\Allstats`, `%APPDATA%\Cockpit` and `%LOCALAPPDATA%\Cockpit`, `%LOCALAPPDATA%\MiniInfos`, `~/.claude`, nor the `PLUGGY_*`, `CLOUDFLARE_*`, `GOOGLE_*`, `MYSTATS_*`, `ALLSTATS_*`, `COCKPIT_*` or `WALLET_*` variables. Tests use fictitious data and a temp folder.
@@ -41,7 +41,7 @@ src/Mystats.App/      WPF: windows, cards, tray, Settings
 src/Mystats.Core/     UI-free domain: config, scheduler, collectors, rules
 src/Mystats.Data/     MongoDB: repositories, indexes, field encryption
 src/Mystats.Sources.Ai/    AI usage collector over the MiniInfos code (linked sources, no UI)
-src/Mystats.Sources.Sites/ Site collectors: uptime probe and Cloudflare analytics (GraphQL)
+src/Mystats.Sources.Sites/ Site collectors: uptime probe, Cloudflare analytics (GraphQL) and Stripe sales
 src/Mystats.Sources.Health/ Health collectors: Google Health API and Strava, with their logins (OAuth 2.0, loopback redirect)
 src/Mystats.Mcp/      read-only remote MCP server over the same MongoDB (ASP.NET Core, Dockerfile)
 src/Mystats.Worker/   server worker: finance, health, Strava and sites collectors in a Linux container; `seed-secrets` command
@@ -72,6 +72,7 @@ Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Co
 - Look: night-blue backdrop, a side menu and a big rounded sheet with dense cards (`Card`, `KpiStrip`, `TableRow` in `Themes/Theme.xaml`). The side menu has the pages, the state of each source ("Fontes de dados") and the fullest AI limit at the bottom; the bell shows only the alerts. **Sites is a space of its own**, a second page of the app beside the panel (`ShellViewModel.SitesNav`, not in `NavItems`): the "Painel / Sites" switch at the top of the side menu opens it, and there the menu gives way to the search, the filters and the list of sites. `SitesView` is made for many sites: all of them together (figures, visits, ranking, table) or, once one is picked, that site, which stays picked by id across reads. The overview card names at most `SitesViewModel.CardSites` sites. Colour stays in small marks: each area has one accent and an icon (`Controls/AreaLook.cs`).
 - Charts are drawn by the app (`ChartView`, `ChartScale`, `MiniBars`, `Sparkline`), with no chart package. Counts use bars from zero; only a level such as net worth uses an axis that does not start at zero.
 - The Sites page has a globe (`Controls/GlobeView`) with a point per country that has traffic, beside the "Países" list; both appear only when there is a country to show. It turns by itself, stops under the mouse, can be dragged and goes to the country clicked in the list. The repository holds no picture of it: the land is a bit mask (`GlobeLand`) and the countries a table (`Formatting/Countries`), both made from Natural Earth (public domain), with the names of Unicode CLDR. It works only while on screen and stands still when Windows shows no animations.
+- **Sales (Stripe) appear only for a site that sold something in the last 365 days** (`SiteMoney.HasSales`): the chart and account cards, the "Líquido" column of the table and the line of the overview card. Without a sale, or without a key, no page says anything about sales, and the "Buscar vendas" switch of Settings shows only once a site has a key.
 - Settings has one section per service (`SettingsSection`), and its menu says what each one still needs. **Switches and choices apply at once**; only what is typed (Item IDs, sites, the fixed login port) waits for the save bar, which appears when there is something to save. A problem opens the section and the site it is in. `SiteRow` must carry every field of `SiteSettings`: a field it leaves out is lost on save.
 - Small commits in conventional style (`feat:`, `fix:`, `chore:`, `ci:`, `docs:`, `test:`, `refactor:`).
 - Branches: commit directly on `dev` (no feature branches or worktrees unless the owner asks for one). Pull requests go only from `dev` to `main`, and `main` receives only those merges.
@@ -98,7 +99,7 @@ dotnet test -c Release
 - Money: `decimal`, stored as `Decimal128`. Transactions store a positive amount plus a direction.
 - Sensitive text goes through `IFieldProtector` with the context `collection.field`; repositories do it for you.
 - A collector implements `ICollector`, throws `CollectorException` with a safe message (no data, no URL) and is run by `CollectorScheduler`. Screens read only the `I*OverviewQuery` interfaces.
-- A provider's API client (Pluggy, Google, Strava, Cloudflare) uses `ApiHttpHandler.Create()` as its primary handler: it never follows a redirect, which would carry a key header, or with a 307/308 a form with a secret, to another host. The uptime probe follows redirects but connects only to public addresses (`PublicAddress`), checked on every connection, and never through a proxy.
+- A provider's API client (Pluggy, Google, Strava, Cloudflare, Stripe) uses `ApiHttpHandler.Create()` as its primary handler: it never follows a redirect, which would carry a key header, or with a 307/308 a form with a secret, to another host. The uptime probe follows redirects but connects only to public addresses (`PublicAddress`), checked on every connection, and never through a proxy.
 - Call `DatabaseInitializer.InitializeAsync` once at startup, and again after the database changes (demonstration mode).
 
 ## AI source (T04)
@@ -108,6 +109,13 @@ dotnet test -c Release
 - MiniInfos reads `MINIINFOS_DATA_DIR` once into a static. `AddMystatsAiSource()` (and the adapter, before it creates the providers) sets it to `MystatsPaths.AiDataDir` (`%LOCALAPPDATA%\Mystats\ai`), so Mystats keeps its own ledgers and never writes into an installed MiniInfos' folder.
 - On the first collection, if `AiDataDir` has no ledger and `MystatsPaths.MiniInfosSourceDirectory` (`%LOCALAPPDATA%\MiniInfos`, `MYSTATS_MINIINFOS_SOURCE_DIR` in tests) exists, `AiDataImporter` **copies** the ledgers and `subscriptions.json` (bytes only, source read-only) and writes `import.done`.
 - Register with `services.AddMystatsAiSource()` after `AddMystatsCore()` and `AddMystatsData()`.
+
+## Sales source (Stripe)
+
+- `Mystats.Sources.Sites/Sales` has the `sites.sales` collector (every hour). Only the app registers it, with `services.AddMystatsSalesSource()`; it runs on the PC in remote mode too (`CollectionSettings.RunsInApp`), because its keys exist only in the PC's vault. Details: `Docs/Sites - coletores.md`.
+- **One key per site** (`ISiteKeyStore`, vault entry `StripeKey:<site id>`), not a `SecretKey`: no environment variable, never copied by `seed-secrets`. `ISalesKeyCheck` accepts only a restricted live key (`rk_live_`) that Stripe takes; a secret key (`sk_`) or a test one is refused. Removing a site in Settings deletes its key.
+- It reads `GET /v1/balance_transactions` only, nothing about customers, and writes one `sites_sales` document per site and local day, empty days too. `SalesBook` says which `reporting_category` is a sale, a refund, a fee or only money changing place. Net = gross - refunds - fees; currencies are never added together.
+- **No test calls Stripe**: tests use `FakeStripe` (a fake HTTP handler), a fake clock and an in-memory vault. Never log or show a key or an amount in a message.
 
 ## Health source (T10)
 
@@ -169,7 +177,7 @@ dotnet test -c Release
 
 - `Mystats.Worker` runs the finance, health, Strava and sites collectors with the same `CollectorScheduler` (`HolderRole = "worker"`, `ApplyCollectionMode = false`). It never references `Sources.Ai`. Startup calls `DatabaseInitializer.InitializeExistingAsync`, which never generates a data key; a missing mark, a wrong key or `demoMode` stops it with exit code 1 and one safe log line. Details and the one-time steps: `Docs/Servidor.md`.
 - **One runner per source.** The scheduler takes the source's lease (`ICollectorLeaseStore`, `collector_leases`) before each run and renews it while the run lasts. A lease held by another process skips the run: nothing is recorded and it is not a failure. App and worker both use it. Runs record their `Holder` (`app:<guid>` / `worker:<guid>`, never a machine name).
-- **Remote collection mode** (`settings.collection.mode = Remote`): the app's scheduler runs only `ai`; `SchedulerCollectionControl` shows the other sources from `sync_runs` (`RemoteSourceStatus`), polled every minute.
+- **Remote collection mode** (`settings.collection.mode = Remote`): the app's scheduler runs only `ai` and `sites.sales`; `SchedulerCollectionControl` shows the other sources from `sync_runs` (`RemoteSourceStatus`), polled every minute.
 - **Sign-out in remote mode** goes through the worker, which holds the tokens in use: the app writes a request to `sign_out_requests` (`ISignOutRequestStore`, `RemoteSignOut`, TTL 30 days; always in the owner's database, `MystatsDatabase.OwnerDatabase`, even in demonstration mode), the worker's `SignOutProcessor` takes the source lease under its own holder (`worker-sign-out:<guid>`), revokes at the provider, deletes the secret, checks the vault no longer has it and records `Revoked`, `Deleted`, `NothingStored` or `Failed`. The app waits for that answer (2 s polls, 2 minutes), then forgets its own copy, and its message says only what was confirmed. `IHealthAccount`/`IStravaAccount.SignOutAsync` return whether the provider confirmed the revocation.
 - **Server vault.** `MYSTATS_VAULT=aws` selects `AwsSecretsManagerVault` (`Mystats.Vault.Aws`): one secret `mystats/<SecretKey>` per key, 5-minute read cache, writes as new versions, delete as a tombstone, errors that name only the key. Region and credentials come from the AWS chain, never from the repo. Selection is read in `Mystats.Core/Config/ServerConfig.cs`.
 - **Settings** come from a mounted, read-only `settings.json` (`MYSTATS_SETTINGS_PATH`, `ReadOnlySettingsStore`), reloaded when it changes. It holds the site list and Pluggy Item IDs and is never committed.

@@ -98,6 +98,8 @@
           </Grid>
           <TextBlock Text="{Binding Message}" Style="{StaticResource Help}" Foreground="{StaticResource BadBrush}" Margin="0,6,0,0"
                      Visibility="{Binding Message, Converter={StaticResource TextVisible}}" />
+          <TextBlock Text="{Binding Progress}" Style="{StaticResource Help}" Margin="0,6,0,0"
+                     Visibility="{Binding Progress, Converter={StaticResource TextVisible}}" />
         </StackPanel>
       </Border>
       <DataTemplate.Triggers>
@@ -165,6 +167,16 @@
           <TextBox Text="{Binding ZoneId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Zone ID da Cloudflare" />
           <TextBlock Style="{StaticResource Help}" Margin="0,4,0,0"
                      Text="Só para site que passa pela Cloudflare (nuvem laranja). Guarda também acessos, visitantes únicos e tráfego." />
+        </StackPanel>
+
+        <ToggleButton Style="{StaticResource Disclosure}" IsChecked="{Binding ShowsSales}" Content="Vendas pela Stripe (opcional)" Margin="0,8,0,0" />
+        <StackPanel Margin="0,2,0,0" Visibility="{Binding ShowsSales, Converter={StaticResource BoolVisible}}">
+          <TextBlock Style="{StaticResource Help}" Margin="0,0,0,8"
+                     Text="Na conta da Stripe deste site, crie uma chave restrita só com leitura do saldo (Balance). Ela mostra as vendas e não movimenta dinheiro. A página Sites passa a ter as vendas depois da primeira." />
+          <ContentControl Content="{Binding StripeKey}" ContentTemplate="{StaticResource SecretTemplate}" Focusable="False"
+                          Visibility="{Binding IsNew, Converter={StaticResource NotBoolVisible}}" />
+          <TextBlock Text="Salve o site primeiro. Depois abra ele de novo e cole a chave aqui." Style="{StaticResource Help}" Foreground="{StaticResource TextBrush}"
+                     Visibility="{Binding IsNew, Converter={StaticResource BoolVisible}}" />
         </StackPanel>
 
         <Grid Margin="0,12,0,0">
@@ -368,6 +380,9 @@
                   <TextBlock Style="{StaticResource Help}" Margin="0,0,0,12"
                              Text="Crie na Cloudflare um token só de leitura, com Zone Analytics e Account Analytics. Ele vale para todos os sites." />
                 </StackPanel>
+              </Border>
+              <Border Style="{StaticResource SettingCard}" Visibility="{Binding SellsSomething, Converter={StaticResource BoolVisible}}">
+                <ContentControl Content="{Binding SalesSource}" ContentTemplate="{StaticResource SourceTemplate}" Focusable="False" />
               </Border>
             </StackPanel>
 

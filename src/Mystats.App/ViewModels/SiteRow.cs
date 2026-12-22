@@ -56,6 +56,16 @@ public sealed partial class SiteRow : ObservableObject
     [ObservableProperty]
     private bool _showsVisits;
 
+    /// <summary>Whether the part of the form about sales is open.</summary>
+    [ObservableProperty]
+    private bool _showsSales;
+
+    /// <summary>
+    /// The Stripe key of the site; <c>null</c> until the site is saved. It goes straight to the vault, so it is not one of the
+    /// changes that wait for "Salvar".
+    /// </summary>
+    public SecretFieldViewModel? StripeKey { get; init; }
+
     /// <summary>Whether the search of the list keeps the site on screen.</summary>
     [ObservableProperty]
     private bool _isShown = true;

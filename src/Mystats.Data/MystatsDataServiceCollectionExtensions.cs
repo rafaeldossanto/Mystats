@@ -35,6 +35,7 @@ public static class MystatsDataServiceCollectionExtensions
         services.TryAddSingleton<IAiStatusRepository, AiStatusRepository>();
         services.TryAddSingleton<ISitesDailyRepository, SitesDailyRepository>();
         services.TryAddSingleton<ISitesCheckRepository, SitesCheckRepository>();
+        services.TryAddSingleton<ISiteSalesRepository, SiteSalesRepository>();
         services.TryAddSingleton<IHealthDailyRepository, HealthDailyRepository>();
         services.TryAddSingleton<IHealthRollupRepository, HealthRollupRepository>();
         services.TryAddSingleton<IHealthIntradayRepository, HealthIntradayRepository>();
@@ -52,6 +53,7 @@ public static class MystatsDataServiceCollectionExtensions
         services.TryAddSingleton<IFinanceOverviewQuery, FinanceOverviewQuery>();
         services.TryAddSingleton<IAiOverviewQuery, AiOverviewQuery>();
         services.TryAddSingleton<ISitesOverviewQuery, SitesOverviewQuery>();
+        services.TryAddSingleton<ISalesOverviewQuery, SalesOverviewQuery>();
         services.TryAddSingleton<IHealthOverviewQuery, HealthOverviewQuery>();
         services.TryAddSingleton<IActivityQuery, ActivityQuery>();
 

@@ -41,6 +41,9 @@ public sealed record DemoDataSet
     /// <summary>Availability checks.</summary>
     public IReadOnlyList<SiteCheckDocument> SiteChecks { get; init; } = [];
 
+    /// <summary>Daily sales: only one of the two sites sells.</summary>
+    public IReadOnlyList<SiteSalesDocument> SiteSales { get; init; } = [];
+
     /// <summary>Daily health metrics.</summary>
     public IReadOnlyList<HealthDailyDocument> HealthDaily { get; init; } = [];
 
@@ -128,6 +131,7 @@ public static class DemoDataGenerator
             AiStatus = AiStatus(aiDaily, today, now),
             SitesDaily = SitesDaily(days),
             SiteChecks = SiteChecks(now, today, time),
+            SiteSales = SiteSales(days),
             HealthDaily = Health(days, time),
             SyncRuns = SourceIds.All.SelectMany(source => Enumerable.Range(0, 5).Select(i =>
             {
@@ -503,6 +507,28 @@ public static class DemoDataGenerator
             })
             .Where(c => c.Count > 0)
             .ToList();
+    }
+
+    /// <summary>A product at R$ 49,90, with Stripe's fee on each payment and a refund now and then (the fee is not given back).</summary>
+    private static List<SiteSalesDocument> SiteSales(IReadOnlyList<string> days)
+    {
+        const decimal price = 49.90m;
+        const decimal fee = 2.38m;
+        return days.Select(day =>
+        {
+            int count = (int)(Unit($"sales|{day}") * 5);
+            decimal gross = count * price;
+            decimal fees = count * fee;
+            decimal refunds = Unit($"refund|{day}") < 0.07 ? price : 0;
+            return new SiteSalesDocument
+            {
+                Site = "exemplo",
+                Day = day,
+                Amounts = count == 0 && refunds == 0
+                    ? []
+                    : [new SiteSalesAmount { Currency = "BRL", Gross = gross, Refunds = refunds, Fees = fees, Net = gross - refunds - fees, Count = count }],
+            };
+        }).ToList();
     }
 
     private static List<SiteCheckDocument> SiteChecks(DateTimeOffset now, string today, TimeProvider time)

@@ -10,22 +10,38 @@ namespace Mystats.App.ViewModels;
 /// </summary>
 public sealed partial class SecretFieldViewModel : ObservableObject
 {
-    private readonly ISecretStore _secrets;
-    private readonly Action<SecretKey> _changed;
+    private readonly Func<SecretSource?> _find;
+    private readonly Action<string> _store;
+    private readonly Action _delete;
+    private readonly Action _changed;
+    private readonly Func<string, Task<string?>>? _check;
 
-    /// <summary>Creates the field.</summary>
+    /// <summary>Creates the field of one of the fixed secrets.</summary>
     public SecretFieldViewModel(SecretKey key, string label, ISecretStore secrets, Action<SecretKey> changed)
+        : this(label, () => secrets.GetSource(key), value => secrets.Set(key, value), () => secrets.Delete(key), () => changed(key))
     {
         Key = key;
-        Label = label;
-        _secrets = secrets;
-        _changed = changed;
         EnvironmentVariable = SecretCatalog.EnvironmentVariable(key);
+    }
+
+    /// <summary>
+    /// Creates a field over any secret of the vault. <paramref name="check"/> looks at what was typed before it is stored and
+    /// says what is wrong with it, or <c>null</c>.
+    /// </summary>
+    public SecretFieldViewModel(
+        string label, Func<SecretSource?> find, Action<string> store, Action delete, Action changed, Func<string, Task<string?>>? check = null)
+    {
+        Label = label;
+        _find = find;
+        _store = store;
+        _delete = delete;
+        _changed = changed;
+        _check = check;
         Refresh();
     }
 
-    /// <summary>Which secret.</summary>
-    public SecretKey Key { get; }
+    /// <summary>Which of the fixed secrets, or <c>null</c> for another one.</summary>
+    public SecretKey? Key { get; }
 
     /// <summary>The display name, inside the section of the service it belongs to.</summary>
     public string Label { get; }
@@ -62,10 +78,14 @@ public sealed partial class SecretFieldViewModel : ObservableObject
     [ObservableProperty]
     private string _message = string.Empty;
 
+    /// <summary>What the field is waiting for before it stores the value; empty when it is not waiting.</summary>
+    [ObservableProperty]
+    private string _progress = string.Empty;
+
     /// <summary>Re-reads where the secret comes from and closes what was open.</summary>
     public void Refresh()
     {
-        SecretSource? source = _secrets.GetSource(Key);
+        SecretSource? source = _find();
         StatusText = source switch
         {
             SecretSource.Vault => "configurado (cofre)",
@@ -105,9 +125,23 @@ public sealed partial class SecretFieldViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanSave))]
-    private void Save()
+    private async Task SaveAsync()
     {
         string value = NewValue.Trim();
+        if (value.Length > 0 && _check is not null)
+        {
+            Message = string.Empty;
+            Progress = "Conferindo…";
+            string? problem = await _check(value);
+            Progress = string.Empty;
+            if (problem is not null)
+            {
+                // What was typed stays, to try again once the problem is solved on the other side.
+                Message = problem;
+                return;
+            }
+        }
+
         NewValue = string.Empty;
         if (value.Length == 0)
         {
@@ -116,7 +150,7 @@ public sealed partial class SecretFieldViewModel : ObservableObject
 
         try
         {
-            _secrets.Set(Key, value);
+            _store(value);
         }
         catch (Exception ex) when (ex is MystatsConfigurationException or PlatformNotSupportedException)
         {
@@ -127,7 +161,7 @@ public sealed partial class SecretFieldViewModel : ObservableObject
 
         Message = string.Empty;
         Refresh();
-        _changed(Key);
+        _changed();
     }
 
     private bool CanSave() => !string.IsNullOrWhiteSpace(NewValue);
@@ -138,7 +172,7 @@ public sealed partial class SecretFieldViewModel : ObservableObject
         NewValue = string.Empty;
         try
         {
-            _secrets.Delete(Key);
+            _delete();
         }
         catch (MystatsConfigurationException)
         {
@@ -149,7 +183,7 @@ public sealed partial class SecretFieldViewModel : ObservableObject
 
         Message = string.Empty;
         Refresh();
-        _changed(Key);
+        _changed();
     }
 
     partial void OnCanRemoveChanged(bool value) => RemoveCommand.NotifyCanExecuteChanged();

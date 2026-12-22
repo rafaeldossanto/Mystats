@@ -15,6 +15,9 @@ public static class SourceIds
     /// <summary>Site availability checks (own HTTP probe).</summary>
     public const string SitesUptime = "sites.uptime";
 
+    /// <summary>Sales of the sites (Stripe API), shown on the Sites page only for a site that sells.</summary>
+    public const string SitesSales = "sites.sales";
+
     /// <summary>Health (Google Health API).</summary>
     public const string Health = "health";
 
@@ -22,5 +25,5 @@ public static class SourceIds
     public const string Strava = "health.strava";
 
     /// <summary>All known sources, in display order.</summary>
-    public static IReadOnlyList<string> All { get; } = [Ai, Finance, SitesAnalytics, SitesUptime, Health, Strava];
+    public static IReadOnlyList<string> All { get; } = [Ai, Finance, SitesAnalytics, SitesUptime, SitesSales, Health, Strava];
 }

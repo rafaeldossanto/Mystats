@@ -55,6 +55,7 @@ Mystats/
 | `ai_daily` | `(provider, day)` | tokens, limites lidos, assinaturas |
 | `sites_daily` | `(site, day)` | visitas, requisições, páginas vistas |
 | `sites_checks` | `(site, at)` | status, latência, dias até o certificado vencer; expira em 30 dias (índice TTL) |
+| `sites_sales` | `(site, day)` | vendas pela Stripe por moeda: faturamento, devoluções, taxas, líquido e número de pagamentos |
 | `health_daily` | `(day)` | um documento por dia com todas as métricas |
 | `sync_runs` | `(source, startedAt)` | início, fim, status, erro sem dado pessoal |
 

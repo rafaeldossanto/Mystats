@@ -38,6 +38,7 @@ public static class MystatsHost
         services.AddMystatsAiSource();
         services.AddMystatsFinanceSource();
         services.AddMystatsSitesSource();
+        services.AddMystatsSalesSource();
         services.AddMystatsHealthSource();
 
         services.AddSingleton(dispatcher);

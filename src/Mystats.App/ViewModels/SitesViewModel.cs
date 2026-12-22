@@ -101,6 +101,19 @@ public sealed record SiteOrigins(
     public bool HasCountries => Top.Count > 0;
 }
 
+/// <summary>What was sold in 30 days: the chart card and the account beside it. Only a site that sells has them.</summary>
+/// <param name="NetText">What was left after Stripe's fees and the refunds.</param>
+/// <param name="Chart">What was left per day.</param>
+/// <param name="Lines">How the net is made up, and the net of the year.</param>
+public sealed record SiteMoney(string NetText, ChartModel Chart, IReadOnlyList<CardLine> Lines)
+{
+    /// <summary>No sales: nothing about them is shown.</summary>
+    public static SiteMoney Empty { get; } = new(string.Empty, ChartModel.Empty, []);
+
+    /// <summary>Whether there was a sale.</summary>
+    public bool HasSales => Lines.Count > 0;
+}
+
 /// <summary>Visits per day with what the chart card says about them.</summary>
 /// <param name="TotalText">Visits in 30 days.</param>
 /// <param name="TrendText">The last 7 full days against the 7 before them, or empty.</param>
@@ -150,6 +163,9 @@ public sealed record SiteBlock(
     /// <summary>Where its traffic comes from.</summary>
     public SiteOrigins Origins { get; init; } = SiteOrigins.Empty;
 
+    /// <summary>What it sold.</summary>
+    public SiteMoney Money { get; init; } = SiteMoney.Empty;
+
     /// <summary>The address without the scheme, for the row.</summary>
     public string Host => Uri.TryCreate(Url, UriKind.Absolute, out Uri? uri) ? uri.Host + uri.AbsolutePath.TrimEnd('/') : Url;
 
@@ -185,15 +201,18 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
     public const int RankedSites = 6;
 
     private readonly ISitesOverviewQuery _query;
+    private readonly ISalesOverviewQuery _salesQuery;
+    private SalesOverview _sales = SalesOverview.Empty;
     private IReadOnlyList<SiteBlock> _sites = [];
     private string? _pickedId;
     private SiteBlock? _selected;
 
     /// <summary>Creates the area.</summary>
-    public SitesViewModel(ISitesOverviewQuery query, AreaContext context)
-        : base(AppPage.Sites, "Sites", [SourceIds.SitesAnalytics, SourceIds.SitesUptime], context)
+    public SitesViewModel(ISitesOverviewQuery query, ISalesOverviewQuery sales, AreaContext context)
+        : base(AppPage.Sites, "Sites", [SourceIds.SitesAnalytics, SourceIds.SitesUptime], context, companionIds: [SourceIds.SitesSales])
     {
         _query = query;
+        _salesQuery = sales;
         CardCaption = "sites no ar";
         _selectedFilter = Filters[0];
         MarkFilters();
@@ -241,6 +260,14 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
     /// <summary>Where the traffic of all sites together comes from.</summary>
     [ObservableProperty]
     private SiteOrigins _origins = SiteOrigins.Empty;
+
+    /// <summary>What all sites together sold.</summary>
+    [ObservableProperty]
+    private SiteMoney _money = SiteMoney.Empty;
+
+    /// <summary>What went wrong with the last read of the sales, or empty.</summary>
+    [ObservableProperty]
+    private string _salesProblem = string.Empty;
 
     /// <summary>The most visited sites of the last 30 days.</summary>
     [ObservableProperty]
@@ -308,7 +335,18 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
     partial void OnSearchTextChanged(string value) => ApplyFilter();
 
     /// <inheritdoc />
-    protected override Task<SitesOverview> QueryAsync() => _query.GetAsync();
+    protected override async Task<SitesOverview> QueryAsync()
+    {
+        _sales = await _salesQuery.GetAsync();
+        return await _query.GetAsync();
+    }
+
+    /// <inheritdoc />
+    protected override void OnCompanionStatusChanged()
+    {
+        AreaStatus status = CompanionStatus(SourceIds.SitesSales);
+        SalesProblem = status.Kind == AreaStatusKind.Error ? status.Text : string.Empty;
+    }
 
     /// <inheritdoc />
     protected override void Project(SitesOverview overview)
@@ -318,7 +356,11 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
         Dictionary<string, int> places = overview.Sites.Where(s => s.Visits30Days.HasValue).OrderByDescending(s => s.Visits30Days)
             .Select((s, i) => (s.SiteId, Place: i + 1)).ToDictionary(s => s.SiteId, s => s.Place, StringComparer.Ordinal);
         string today = DayKey.Today(Time);
-        Sites = overview.Sites.Select(site => Block(site, now, today, places.TryGetValue(site.SiteId, out int place) ? place : null, places.Count)).ToList();
+        Sites = overview.Sites.Select(site => Block(site, now, today, places.TryGetValue(site.SiteId, out int place) ? place : null, places.Count) with
+        {
+            Money = MoneyOf(_sales.Sites.Where(s => s.SiteId == site.SiteId).ToList()),
+        }).ToList();
+        Money = MoneyOf(_sales.Sites);
         foreach (SiteFilterOption filter in Filters)
         {
             filter.Count = Sites.Count(filter.Holds);
@@ -363,6 +405,11 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
 
         long? visits30 = overview.Sites.Any(s => s.Visits30Days.HasValue) ? overview.Sites.Sum(s => s.Visits30Days ?? 0) : null;
         lines.Add(new CardLine("Visitas em 30 dias", visits30 is { } v30 ? PtBr.Integer(v30) : PtBr.Missing));
+        if (Money.HasSales)
+        {
+            lines.Add(new CardLine("Vendas, líquido em 30 dias", Money.NetText));
+        }
+
         int? certificate = overview.Sites.Where(s => s.CertificateDaysLeft.HasValue).Select(s => s.CertificateDaysLeft).Min();
         if (certificate is { } daysLeft)
         {
@@ -541,6 +588,45 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
         {
             Origins = OriginsOf([site]),
         };
+    }
+
+    private SiteMoney MoneyOf(IReadOnlyList<SiteSales> sales)
+    {
+        if (sales.Count == 0)
+        {
+            return SiteMoney.Empty;
+        }
+
+        // Each currency is added up by itself. The chart has the one with the most payments.
+        List<IGrouping<string, SiteSales>> currencies = sales
+            .GroupBy(s => s.Currency, StringComparer.Ordinal)
+            .OrderByDescending(c => c.Sum(s => s.Year.Count)).ThenBy(c => c.Key, StringComparer.Ordinal)
+            .ToList();
+        string Text(Func<SiteSales, decimal> value) => Display.Sensitive(string.Join(" e ", currencies.Select(c => PtBr.Money(c.Sum(value), c.Key))));
+
+        List<CardLine> lines = [new("Faturamento", Text(s => s.Month.Gross))];
+        if (sales.Any(s => s.Month.Refunds != 0))
+        {
+            lines.Add(new CardLine("Devoluções e ajustes", Text(s => -s.Month.Refunds)));
+        }
+
+        lines.Add(new CardLine("Taxas da Stripe", Text(s => -s.Month.Fees)));
+        lines.Add(new CardLine("Lucro líquido", Text(s => s.Month.Net)));
+        lines.Add(new CardLine("Pagamentos", Display.Sensitive(PtBr.Integer(sales.Sum(s => s.Month.Count)))));
+        lines.Add(new CardLine("Líquido em 12 meses", Text(s => s.Year.Net)));
+
+        string currency = currencies[0].Key;
+        List<DailyPoint<decimal>> days = currencies[0]
+            .SelectMany(s => s.NetSeries)
+            .GroupBy(p => p.Day, StringComparer.Ordinal)
+            .OrderBy(day => day.Key, StringComparer.Ordinal)
+            .Select(day => new DailyPoint<decimal>(day.Key, day.Sum(p => p.Value)))
+            .ToList();
+        return new SiteMoney(Text(s => s.Month.Net), new ChartModel(
+            days.Select(p => PtBr.ShortDay(p.Day)).ToList(),
+            [new ChartSeries("Líquido", days.Select(p => (double?)(double)p.Value).ToList(), Palette.Finance)],
+            v => currency == "BRL" ? PtBr.MoneyCompact(v) : PtBr.Compact(v),
+            v => PtBr.Money((decimal)v, currency)), lines);
     }
 
     private static SiteOrigins OriginsOf(IReadOnlyList<SiteOverview> sites)

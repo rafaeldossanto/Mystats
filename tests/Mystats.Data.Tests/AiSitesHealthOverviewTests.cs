@@ -134,6 +134,33 @@ public class SitesOverviewTests(MongoFixture mongo)
     };
 
     [Fact]
+    public async Task The_sales_have_only_the_sites_that_sold_with_the_month_and_the_year()
+    {
+        await using TestHost host = await new TestHost(mongo, Configured()).InitializedAsync();
+        static SiteSalesDocument Day(string site, string day, params SiteSalesAmount[] amounts) => new() { Site = site, Day = day, KeyMark = "mark", Amounts = amounts };
+        static SiteSalesAmount Brl(decimal gross, decimal refunds, decimal fees, int count) =>
+            new() { Currency = "BRL", Gross = gross, Refunds = refunds, Fees = fees, Net = gross - refunds - fees, Count = count };
+        await host.SiteSales.UpsertAsync(
+        [
+            Day("s1", "2025-03-20", Brl(9_999m, 0, 0, 1)), // more than a year ago
+            Day("s1", "2026-01-10", Brl(200m, 0, 8m, 2)),
+            Day("s1", "2026-03-19", Brl(100m, 49.90m, 4.38m, 2), new SiteSalesAmount { Currency = "USD", Gross = 10m, Net = 10m, Count = 1 }),
+            Day("s1", "2026-03-20"),
+            Day("s2", "2026-03-20", Brl(0, 0, 5m, 0)), // a fee and no sale
+            Day("ghost", "2026-03-20", Brl(50m, 0, 0, 1)),
+        ], Ct);
+
+        SalesOverview sales = await host.SalesQuery.GetAsync(Ct);
+
+        Assert.Equal([("s1", "BRL"), ("s1", "USD")], sales.Sites.Select(s => (s.SiteId, s.Currency)));
+        SiteSales real = sales.Sites[0];
+        Assert.Equal(new SalesTotal(100m, 49.90m, 4.38m, 45.72m, 2), real.Month);
+        Assert.Equal(new SalesTotal(300m, 49.90m, 12.38m, 237.72m, 4), real.Year);
+        Assert.Equal(30, real.NetSeries.Count);
+        Assert.Equal([new DailyPoint<decimal>("2026-03-19", 45.72m), new DailyPoint<decimal>("2026-03-20", 0m)], real.NetSeries.TakeLast(2));
+    }
+
+    [Fact]
     public async Task A_site_without_data_has_empty_figures()
     {
         await using TestHost host = await new TestHost(mongo, Configured()).InitializedAsync();

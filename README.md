@@ -4,7 +4,7 @@ Painel para Windows, open source, que junta numa tela só o que você acompanha 
 
 - **Finanças**: saldo, patrimônio e gastos do mês, via Pluggy (Open Finance).
 - **Uso de IA**: tokens e limites por assistente de IA, com o código do [MiniInfos](https://github.com/rafaeldossanto/MiniInfos).
-- **Sites**: visitas, disponibilidade e validade do certificado, via Cloudflare.
+- **Sites**: visitas, países, disponibilidade e validade do certificado, via Cloudflare. Se um site vende pela Stripe, também o faturamento e o lucro líquido dele.
 - **Saúde**: passos, sono, frequência cardíaca e outras métricas, via Google Health API, e treinos (pace, subida, recordes, equipamentos), via Strava.
 
 Nada é fixo para uma pessoa: contas, domínios e fontes são configuração, e há um modo demonstração com dados sintéticos.
@@ -83,6 +83,7 @@ Tudo que não é segredo fica em `settings.json` (`%APPDATA%\Mystats`): modo dem
 | `GoogleClientId` | `MYSTATS_GOOGLE_CLIENT_ID` |
 | `GoogleClientSecret` | `MYSTATS_GOOGLE_CLIENT_SECRET` |
 | `GoogleRefreshToken` | nenhuma (só o cofre) |
+| `StripeKey:<id do site>` | nenhuma (só o cofre) |
 | `DataKey` | nenhuma (só o cofre) |
 
 A `DataKey` (32 bytes aleatórios) cifra a descrição e o estabelecimento das transações. Ela é gerada uma única vez, quando o banco ainda não tem marca de chave. **Guarde uma cópia:** se o banco tiver dados cifrados e a chave sumir do cofre (ou for outra), o Mystats para com um erro claro e não gera chave nova, porque isso deixaria os dados ilegíveis.

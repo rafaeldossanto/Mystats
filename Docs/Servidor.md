@@ -14,7 +14,7 @@ Com o servidor, o banco sai do PC. Os dados ficam em dia 24 horas por dia, mesmo
 ```
 
 - **`Mystats.Worker`** roda os coletores de finanças, Google Health, Strava e sites, com os mesmos intervalos, backoff e respeito ao `Retry-After` do app. Ele é quem escreve no banco, mas nunca cria a chave de dados: sem a marca do app no banco, ou com a chave errada, ele não sobe.
-- **O uso de IA continua no PC**, porque lê arquivos locais. No modo "Coleta no servidor", o app coleta só isso e mostra o status das outras fontes a partir do que o worker gravou em `sync_runs`.
+- **O uso de IA continua no PC**, porque lê arquivos locais. No modo "Coleta no servidor", o app coleta só isso e as vendas da Stripe (as chaves ficam só no cofre do PC) e mostra o status das outras fontes a partir do que o worker gravou em `sync_runs`.
 - **Uma fonte, um coletor.** Antes de cada coleta, o processo pega a trava da fonte em `collector_leases`. Quem não consegue pular aquela vez, sem contar como erro. O app e o worker usam a mesma trava, então um PC mal configurado não coleta em dobro. Isso importa principalmente para o Strava, que troca o refresh token a cada uso.
 - Cada execução em `sync_runs` diz quem rodou (`holder`): `app:<id>` ou `worker:<id>`, com um id aleatório por processo, sem nome de máquina.
 

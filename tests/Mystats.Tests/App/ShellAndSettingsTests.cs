@@ -24,11 +24,11 @@ public class ShellViewModelTests
             Ai = new FakeQuery<AiOverview>(Samples.Ai());
             var finance = new FinanceViewModel(Finance, H.Context);
             var ai = new AiViewModel(Ai, H.Context);
-            var sites = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), H.Context);
+            var sites = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), new FakeSales(), H.Context);
             var health = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), H.Context);
             Sink = new FakeAlertSink();
             Alerts = new AlertsViewModel(finance, ai, sites, health, H.Hub, H.Settings, H.Time, [], Sink, H.Navigation);
-            SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), new FakeStravaAccount(), H.Control, H.RemoteSignOut);
+            SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), new FakeStravaAccount(), H.Control, H.RemoteSignOut, new SiteKeyStore(H.Vault), new FakeSalesKeyCheck());
             Shell = new ShellViewModel(
                 H.Settings, H.Secrets, Connector, H.Control, H.Hub, new SyncDispatcher(), H.Time, Clipboard, H.Navigation, H.Display,
                 new OverviewViewModel(finance, ai, sites, health, Alerts, H.Navigation), finance, ai, sites, health, SettingsPage);
@@ -273,8 +273,8 @@ public class ShellViewModelTests
 
 public class SettingsViewModelTests
 {
-    private static SettingsViewModel Create(Harness h, FakeStartup? startup = null, FakeHealthAccount? health = null, FakeStravaAccount? strava = null) =>
-        new(h.Settings, h.Secrets, startup ?? new FakeStartup(), h.Display, health ?? new FakeHealthAccount(), strava ?? new FakeStravaAccount(), h.Control, h.RemoteSignOut);
+    private static SettingsViewModel Create(Harness h, FakeStartup? startup = null, FakeHealthAccount? health = null, FakeStravaAccount? strava = null, FakeSalesKeyCheck? stripe = null) =>
+        new(h.Settings, h.Secrets, startup ?? new FakeStartup(), h.Display, health ?? new FakeHealthAccount(), strava ?? new FakeStravaAccount(), h.Control, h.RemoteSignOut, new SiteKeyStore(h.Vault), stripe ?? new FakeSalesKeyCheck());
 
     [Fact]
     public async Task Signing_in_with_strava_updates_the_state_and_refreshes_only_strava()
@@ -673,6 +673,75 @@ public class SettingsViewModelTests
 
         vm.Sites.Single(s => s.Id == "blog").AccountId = string.Empty;
         Assert.Equal("falta o ID da conta", vm.Sites.Single(s => s.Id == "blog").VisitsText);
+    }
+
+    private static MystatsSettings TwoSites() => new()
+    {
+        Sites = [new SiteSettings { Id = "loja", Name = "Loja", Url = "https://loja.example.com" }, new SiteSettings { Id = "blog", Name = "Blog", Url = "https://blog.example.com" }],
+    };
+
+    [Fact]
+    public async Task The_stripe_key_of_a_site_goes_straight_to_the_vault_and_starts_a_read()
+    {
+        var h = new Harness(TwoSites());
+        SettingsViewModel vm = Create(h);
+        Assert.False(vm.SellsSomething); // nothing about sales until a site has a key
+        SecretFieldViewModel key = vm.Sites[0].StripeKey!;
+
+        key.NewValue = " rk_live_fake_1 ";
+        await key.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal("rk_live_fake_1", h.Vault.Read("StripeKey:loja"));
+        Assert.Null(h.Vault.Read("StripeKey:blog"));
+        Assert.Equal((true, "configurado (cofre)", string.Empty, string.Empty), (key.IsConfigured, key.StatusText, key.NewValue, key.Progress));
+        Assert.True(vm.SellsSomething);
+        Assert.False(vm.HasChanges);
+        Assert.Equal([SourceIds.SitesSales], h.Control.Refreshed);
+        Assert.DoesNotContain("rk_live", System.Text.Json.JsonSerializer.Serialize(h.Settings.Current, JsonSettingsStore.JsonOptions), StringComparison.Ordinal);
+
+        SettingsViewModel again = Create(h);
+        again.EditSiteCommand.Execute(again.Sites[0]);
+        Assert.True(again.Sites[0].ShowsSales);
+        again.EditSiteCommand.Execute(again.Sites[1]);
+        Assert.False(again.Sites[1].ShowsSales);
+    }
+
+    [Fact]
+    public async Task A_stripe_key_with_a_problem_is_not_stored_and_stays_typed()
+    {
+        var h = new Harness(TwoSites());
+        var stripe = new FakeSalesKeyCheck { Problem = "Esta chave é do modo de teste." };
+        SecretFieldViewModel key = Create(h, stripe: stripe).Sites[0].StripeKey!;
+
+        key.NewValue = "rk_test_fake_1";
+        await key.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(("Esta chave é do modo de teste.", "rk_test_fake_1", false), (key.Message, key.NewValue, key.IsConfigured));
+        Assert.Null(h.Vault.Read("StripeKey:loja"));
+
+        stripe.Problem = null;
+        await key.SaveCommand.ExecuteAsync(null);
+        Assert.Equal((string.Empty, true), (key.Message, key.IsConfigured));
+    }
+
+    [Fact]
+    public async Task A_removed_site_takes_its_stripe_key_with_it_once_saved()
+    {
+        var h = new Harness(TwoSites());
+        h.Vault.Write("StripeKey:loja", "rk_live_fake_1");
+        h.Vault.Write("StripeKey:blog", "rk_live_fake_2");
+        SettingsViewModel vm = Create(h);
+
+        vm.RemoveSiteCommand.Execute(vm.Sites[0]);
+        Assert.NotNull(h.Vault.Read("StripeKey:loja"));
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(h.Vault.Read("StripeKey:loja"));
+        Assert.NotNull(h.Vault.Read("StripeKey:blog"));
+        Assert.Equal("Alterações salvas.", vm.Message);
+
+        vm.AddSiteCommand.Execute(null);
+        Assert.Null(vm.Sites[0].StripeKey); // a new site is saved first
     }
 
     [Fact]

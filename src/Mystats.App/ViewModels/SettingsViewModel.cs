@@ -7,6 +7,7 @@ using Mystats.Core.Collection;
 using Mystats.Core.Config;
 using Mystats.Sources.Health.Auth;
 using Mystats.Sources.Health.Strava;
+using Mystats.Sources.Sites.Sales;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -32,6 +33,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IStravaAccount _strava;
     private readonly ICollectionControl _control;
     private readonly RemoteSignOut _remoteSignOut;
+    private readonly ISiteKeyStore _siteKeys;
+    private readonly ISalesKeyCheck _salesKeyCheck;
     private readonly SemaphoreSlim _storing = new(1, 1);
     private string _savedForm = string.Empty;
     private bool _loading;
@@ -49,7 +52,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         IHealthAccount health,
         IStravaAccount strava,
         ICollectionControl control,
-        RemoteSignOut remoteSignOut)
+        RemoteSignOut remoteSignOut,
+        ISiteKeyStore siteKeys,
+        ISalesKeyCheck salesKeyCheck)
     {
         _settings = settings;
         _startup = startup;
@@ -57,6 +62,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         _strava = strava;
         _control = control;
         _remoteSignOut = remoteSignOut;
+        _siteKeys = siteKeys;
+        _salesKeyCheck = salesKeyCheck;
         Display = display;
         Secrets = SecretCatalog.All
             .Where(k => !HiddenSecrets.Contains(k))
@@ -105,6 +112,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         SettingsArea.General or SettingsArea.Database => string.Empty,
         _ when DemoMode => "O modo demonstração está ligado, então nenhuma fonte busca dados. Desligue em Geral.",
         SettingsArea.Ai => string.Empty,
+        SettingsArea.Sites when RemoteCollection && SellsSomething => "Quem busca estes dados é o servidor, com as configurações dele, menos as vendas, que este PC busca.",
         _ when RemoteCollection => "Quem busca estes dados é o servidor, com as configurações dele. O que você mudar aqui só vale se este PC voltar a buscar, em Banco de dados.",
         _ => string.Empty,
     };
@@ -156,6 +164,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>The switch of the visits.</summary>
     public SourceSettingRow VisitsSource => Source(SourceIds.SitesAnalytics);
+
+    /// <summary>The switch of the sales.</summary>
+    public SourceSettingRow SalesSource => Source(SourceIds.SitesSales);
+
+    /// <summary>Whether a site has a Stripe key: without one the page says nothing more about sales.</summary>
+    public bool SellsSomething => Sites.Any(site => site.StripeKey is { IsConfigured: true });
 
     /// <summary>The switch of the health source.</summary>
     public SourceSettingRow HealthSource => Source(SourceIds.Health);
@@ -301,6 +315,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         SourceIds.Finance => "Buscar finanças",
         SourceIds.SitesAnalytics => "Contar visitas",
         SourceIds.SitesUptime => "Verificar se os sites estão no ar",
+        SourceIds.SitesSales => "Buscar vendas",
         SourceIds.Health => "Buscar dados de saúde",
         SourceIds.Strava => "Buscar treinos",
         _ => sourceId,
@@ -313,6 +328,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         SourceIds.Finance => "Contas, cartões, faturas e investimentos. Só leitura: o app não movimenta dinheiro.",
         SourceIds.SitesAnalytics => "Visitas por dia, lidas da Cloudflare.",
         SourceIds.SitesUptime => "Abre cada site, mede o tempo de resposta e vê quando o certificado vence.",
+        SourceIds.SitesSales => "Faturamento e lucro líquido dos sites com chave da Stripe.",
         SourceIds.Health => "Sono, passos, batimentos e outros sinais do seu relógio.",
         SourceIds.Strava => "Aparecem na página Saúde.",
         _ => string.Empty,
@@ -409,6 +425,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                     ZoneId = site.CloudflareZoneId ?? string.Empty,
                     WebAnalyticsTag = site.WebAnalyticsSiteTag ?? string.Empty,
                     AccountId = site.CloudflareAccountId ?? string.Empty,
+                    StripeKey = StripeKeyOf(site.Id),
                 };
                 row.PropertyChanged += OnSitePropertyChanged;
                 Sites.Add(row);
@@ -426,6 +443,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnSiteCountChanged();
         RefreshSections();
     }
+
+    private SecretFieldViewModel StripeKeyOf(string siteId) => new(
+        "Chave restrita",
+        () => _siteKeys.Get(siteId) is null ? null : SecretSource.Vault,
+        value => _siteKeys.Set(siteId, value),
+        () => _siteKeys.Delete(siteId),
+        () =>
+        {
+            RefreshSections();
+            _ = _control.RefreshNowAsync(SourceIds.SitesSales);
+        },
+        value => _salesKeyCheck.ProblemAsync(value));
 
     // Everything typed, as one text: the form has changes when it differs from the text of what is saved.
     private string FormText() => string.Join('\u001f',
@@ -497,6 +526,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(GoogleReady));
         OnPropertyChanged(nameof(StravaReady));
         OnPropertyChanged(nameof(DatabaseReady));
+        OnPropertyChanged(nameof(SellsSomething));
     }
 
     // In remote mode the server has its own switches, credentials and logins, so what this PC has or lacks says nothing.
@@ -773,6 +803,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         site.IsShown = true;
+        site.ShowsSales |= site.StripeKey is { IsConfigured: true };
         site.ShowsVisits |= new[] { site.ZoneId, site.WebAnalyticsTag }.Any(text => !string.IsNullOrWhiteSpace(text));
     }
 
@@ -823,14 +854,34 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        string[] before = _settings.Current.Sites.Select(site => site.Id).ToArray();
         if (!await StoreAsync(change!))
         {
             Tell(CannotWrite, isError: true);
             return;
         }
 
+        bool forgotten = ForgetKeys(before.Except(_settings.Current.Sites.Select(site => site.Id), StringComparer.Ordinal));
         ShowForm();
-        Tell("Alterações salvas.");
+        Tell(forgotten ? "Alterações salvas." : "Alterações salvas, mas a chave da Stripe do site removido continua no cofre do Windows.", isError: !forgotten);
+    }
+
+    // A site that leaves the panel does not leave its Stripe key behind.
+    private bool ForgetKeys(IEnumerable<string> sites)
+    {
+        try
+        {
+            foreach (string site in sites.Where(id => id.Length > 0))
+            {
+                _siteKeys.Delete(site);
+            }
+
+            return true;
+        }
+        catch (MystatsConfigurationException)
+        {
+            return false;
+        }
     }
 
     // One write at a time, each over what the one before left.

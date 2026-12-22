@@ -73,6 +73,17 @@ public sealed class PageWidthConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>Whether a width is under the converter parameter, for what a narrow page leaves out.</summary>
+public sealed class NarrowerThanConverter : IValueConverter
+{
+    /// <inheritdoc />
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is double width && width < System.Convert.ToDouble(parameter, CultureInfo.InvariantCulture);
+
+    /// <inheritdoc />
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>The opposite of a boolean.</summary>
 public sealed class NotConverter : IValueConverter
 {

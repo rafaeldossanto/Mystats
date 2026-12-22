@@ -30,6 +30,10 @@ public class DemoDataGeneratorTests
         Assert.Equal(3, data.AiStatus.Count);
         Assert.Equal(90 * 2, data.SitesDaily.Count);
         Assert.NotEmpty(data.SiteChecks);
+        Assert.Equal(90, data.SiteSales.Count);
+        Assert.Equal("exemplo", Assert.Single(data.SiteSales.Select(s => s.Site).Distinct())); // the other site sells nothing
+        Assert.Contains(data.SiteSales, s => s.Amounts.Count == 0);
+        Assert.All(data.SiteSales.SelectMany(s => s.Amounts), a => Assert.Equal(a.Gross - a.Refunds - a.Fees, a.Net));
         Assert.Equal(90, data.HealthDaily.Count);
         Assert.Equal(SourceIds.All.Count * 5, data.SyncRuns.Count);
     }

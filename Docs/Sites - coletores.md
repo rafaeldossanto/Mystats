@@ -1,6 +1,8 @@
-# Sites — coletores (T08)
+# Sites — coletores (T08 e vendas)
 
 Projeto `src/Mystats.Sources.Sites`, testes em `tests/Mystats.Sources.Sites.Tests`. Liga-se no host com `services.AddMystatsSitesSource()` (depois de `AddMystatsCore` e `AddMystatsData`): registra **dois** coletores como `ICollector`, a sonda HTTP e o cliente tipado da Cloudflare. Os dois leem os sites de `settings.json` (`sites`).
+
+O terceiro, `sites.sales` (vendas pela Stripe), só o app registra, com `services.AddMystatsSalesSource()`: o worker do servidor não o tem.
 
 ## Configuração
 
@@ -23,7 +25,7 @@ Cada site em `settings.json` pode ter estes campos (todos são identificadores, 
 
 | Campo | Para quê |
 |---|---|
-| `id` | chave do site no banco (`sites_daily.site`, `sites_checks.site`) |
+| `id` | chave do site no banco (`sites_daily.site`, `sites_checks.site`, `sites_sales.site`) e no nome da chave da Stripe no cofre |
 | `url` | endereço checado pelo `sites.uptime` (`http` ou `https`) |
 | `cloudflareZoneId` | site **com proxy** (nuvem laranja): números da zona |
 | `webAnalyticsSiteTag` + `cloudflareAccountId` | site **sem proxy**, com o Web Analytics: visitas e páginas vistas. A consulta é por conta, então os dois são obrigatórios |
@@ -118,7 +120,56 @@ Mapeamento para `sites_daily`: zona → `requests`, `pageViews`, `uniqueVisitors
 
 As mensagens são fixas, em português, e nunca levam domínio, zona, conta, token ou conteúdo da resposta. O cliente não escreve log e o log de requisições do `HttpClient` é removido. O texto dos `errors` do GraphQL nem é lido, porque pode citar a consulta.
 
+## `sites.sales` — a cada 1 hora
+
+Lê o que cada site vendeu pela Stripe. **Só existe na tela quando existe venda:** o cartão, o gráfico, a coluna "Líquido" e a linha no resumo aparecem para um site com pelo menos um pagamento nos últimos 365 dias. Um site com chave e sem venda continua igual aos outros.
+
+### Uma chave por site
+
+Todo o movimento de uma conta da Stripe conta para o site que tem a chave dela, então **cada site que vende precisa da sua própria conta** (a Stripe deixa ter várias contas no mesmo login). A chave vai em *Configurações → Sites → o site → Vendas pela Stripe*, e fica no Gerenciador de Credenciais como `Mystats:StripeKey:<id do site>`. Não há variável de ambiente nem cópia na AWS: as vendas são sempre lidas por este PC, mesmo com a coleta no servidor. Remover o site e salvar apaga a chave dele.
+
+Só entra **chave restrita do modo real** (`rk_live_`), que o app confere com a Stripe antes de guardar. A chave secreta (`sk_`) é recusada porque pode movimentar dinheiro; a de teste (`rk_test_`), porque traria vendas que não aconteceram.
+
+Passo a passo na Stripe, com a conta do site selecionada e o modo de teste desligado:
+
+1. Abra **Desenvolvedores → Chaves de API** e crie uma chave restrita (*Create restricted key*; em telas mais novas, *Create secret key* e depois permissões personalizadas).
+2. Dê um nome, por exemplo `Mystats (leitura)`.
+3. Em **Balance** (saldo), escolha **Read** (leitura). Deixe todo o resto em *None*.
+4. Crie a chave e copie o valor: a Stripe o mostra uma vez só.
+
+### O que é lido e como a conta é feita
+
+`GET https://api.stripe.com/v1/balance_transactions`, em páginas de 100, filtrado por `created`. São só os movimentos do saldo: nenhum dado de cliente ou de cartão. De cada um o app usa `id`, `amount`, `fee`, `currency`, `created` e `reporting_category`; a descrição não é lida.
+
+| Linha | De onde vem (`reporting_category`) |
+|---|---|
+| Faturamento | `charge`, menos `charge_failure` (pagamento que falhou dias depois) e `partial_capture_reversal` |
+| Devoluções e ajustes | `refund`, `refund_failure`, `dispute`, `dispute_reversal`, `other_adjustment` |
+| Taxas da Stripe | o campo `fee` de todos os movimentos acima, mais `fee`, `tax` e `network_cost` |
+| **Lucro líquido** | faturamento − devoluções e ajustes − taxas |
+
+O resto só muda o dinheiro de lugar (saque para o banco, depósito, transferência, reserva, adiantamento) e fica de fora. **O líquido é o que sobra na Stripe**: não desconta hospedagem, anúncios nem os impostos da empresa.
+
+Grava em `sites_sales` um documento por site e dia local (`site`, `day`, `keyMark`, `amounts[]` com `currency`, `gross`, `refunds`, `fees`, `net`, `count`), inclusive os dias sem movimento. Moedas diferentes nunca são somadas entre si; o gráfico usa a que tem mais pagamentos.
+
+- **Janela:** na primeira vez, os últimos **365 dias**, de 31 em 31, gravando a cada janela (uma leitura interrompida continua de onde parou). Depois, a partir de 2 dias antes do último dia gravado.
+- **Troca de chave:** `keyMark` são os 8 primeiros caracteres do SHA-256 da chave. Uma chave nova lê os 365 dias outra vez, para uma conta não ficar misturada com a outra.
+- O problema de um site não impede a leitura dos outros; a coleta termina com esse problema. Só a falta de rede encerra tudo.
+
+| Situação | Resultado |
+|---|---|
+| nenhum site com chave | `NotConfigured` (não aparece nem gera alerta) |
+| HTTP 401 | `Unauthorized`: "A Stripe recusou a chave. Ela pode ter sido apagada ou ter vencido." |
+| HTTP 403 | `Unauthorized`: "A chave da Stripe não tem a permissão de leitura do saldo (Balance)." |
+| HTTP 429 | `RateLimited`, com o `Retry-After` |
+| rede ou tempo esgotado (30 s) | `Network` |
+| HTTP 5xx, outro 4xx ou resposta ilegível | `ProviderError` |
+
+Depois de 3 intervalos sem sucesso, o sino avisa "coleta atrasada". As mensagens nunca citam a chave, o site ou um valor.
+
 ## Limites e pendências
+
+- **As vendas ainda não foram conferidas com uma conta real da Stripe:** os testes usam uma Stripe falsa, feita a partir da documentação e dos tipos do pacote oficial. Na primeira venda, compare o líquido com o relatório de saldo do painel da Stripe.
 
 - **As duas consultas foram conferidas em 22/12/2026 numa conta real do plano gratuito**, com a janela de 30 dias, e responderam sem erro. Os nomes do Web Analytics (`rumPageloadEventsAdaptiveGroups`, `siteTag`, `sum { visits }`, `count`, `countryName`) não estão na documentação pública da Cloudflare, então podem mudar sem aviso: o sintoma seria o `ProviderError` do último item da tabela acima.
 - A retenção do `httpRequests1dGroups` por plano não está na documentação lida; a janela de 30 dias é pequena de propósito. O Web Analytics guarda eventos brutos por pouco tempo e amostra os mais antigos, então o histórico do Mystats (o snapshot diário) é a cópia que importa.

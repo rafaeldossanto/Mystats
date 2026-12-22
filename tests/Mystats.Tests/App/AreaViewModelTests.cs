@@ -198,7 +198,7 @@ public class AreaViewModelTests
     public async Task Sites_count_up_down_and_warn_about_the_certificate()
     {
         var h = new Harness();
-        var vm = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), h.Context);
+        var vm = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), new FakeSales(), h.Context);
         await vm.RefreshAsync();
 
         Assert.Equal(SiteState.Up, vm.Sites[0].State);
@@ -218,9 +218,77 @@ public class AreaViewModelTests
     private static async Task<(SitesViewModel Vm, FakeQuery<SitesOverview> Query)> SitesPage(params SiteOverview[] sites)
     {
         var query = new FakeQuery<SitesOverview>(new SitesOverview(null, null, sites));
-        var vm = new SitesViewModel(query, new Harness().Context);
+        var vm = new SitesViewModel(query, new FakeSales(), new Harness().Context);
         await vm.RefreshAsync();
         return (vm, query);
+    }
+
+    [Fact]
+    public async Task Without_a_sale_no_page_says_anything_about_sales()
+    {
+        (SitesViewModel vm, _) = await SitesPage(Site("loja", "Loja"), Site("blog", "Blog"));
+
+        Assert.False(vm.Money.HasSales);
+        Assert.All(vm.Sites, s => Assert.False(s.Money.HasSales));
+        Assert.DoesNotContain(vm.CardLines, l => l.Label.Contains("Vendas", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_site_that_sells_has_its_account_and_the_others_stay_without_one()
+    {
+        var h = new Harness();
+        var query = new FakeQuery<SitesOverview>(new SitesOverview(null, null, [Site("loja", "Loja"), Site("curso", "Curso"), Site("blog", "Blog")]));
+        var vm = new SitesViewModel(query, new FakeSales(FakeSales.Of("loja", 1_000m, 100m, 40m, 9), FakeSales.Of("curso", 500m, 0, 20m, 2)), h.Context);
+        await vm.RefreshAsync();
+
+        SiteMoney loja = vm.Sites[0].Money;
+        Assert.Equal("R$ 860,00", loja.NetText);
+        Assert.Equal(
+            [("Faturamento", "R$ 1.000,00"), ("Devoluções e ajustes", "-R$ 100,00"), ("Taxas da Stripe", "-R$ 40,00"), ("Lucro líquido", "R$ 860,00"), ("Pagamentos", "9"), ("Líquido em 12 meses", "R$ 860,00")],
+            loja.Lines.Select(l => (l.Label, l.Value)));
+        Assert.Equal([0d, 860d], loja.Chart.Series[0].Values);
+        Assert.DoesNotContain(vm.Sites[1].Money.Lines, l => l.Label == "Devoluções e ajustes");
+        Assert.False(vm.Sites[2].Money.HasSales);
+        Assert.Equal(string.Empty, vm.Sites[2].Money.NetText);
+
+        Assert.Equal("R$ 1.340,00", vm.Money.NetText);
+        Assert.Equal([0d, 1_340d], vm.Money.Chart.Series[0].Values);
+        Assert.Contains(vm.CardLines, l => l == new CardLine("Vendas, líquido em 30 dias", "R$ 1.340,00"));
+
+        await h.Display.SetAsync(true);
+        Assert.Equal(PtBr.Mask, vm.Money.NetText);
+        Assert.All(vm.Sites[0].Money.Lines, l => Assert.Equal(PtBr.Mask, l.Value));
+    }
+
+    [Fact]
+    public async Task Currencies_are_never_added_together()
+    {
+        var query = new FakeQuery<SitesOverview>(new SitesOverview(null, null, [Site("loja", "Loja")]));
+        var vm = new SitesViewModel(query, new FakeSales(FakeSales.Of("loja", 10m, 0, 0, 1, "USD"), FakeSales.Of("loja", 100m, 0, 0, 5)), new Harness().Context);
+        await vm.RefreshAsync();
+
+        Assert.Equal("R$ 100,00 e US$ 10,00", vm.Money.NetText);
+        Assert.Equal([0d, 100d], vm.Money.Chart.Series[0].Values);
+    }
+
+    [Fact]
+    public async Task The_sales_do_not_change_the_state_of_the_sites_and_a_new_read_shows_at_once()
+    {
+        var h = new Harness();
+        var sales = new FakeSales();
+        var vm = new SitesViewModel(new FakeQuery<SitesOverview>(new SitesOverview(null, null, [Site("loja", "Loja")])), sales, h.Context);
+        h.Control.Raise(new SourceStatus(SourceIds.SitesUptime, SourceState.Ok, h.Time.GetUtcNow(), null, null, null, 0));
+        h.Control.Raise(new SourceStatus(SourceIds.SitesSales, SourceState.Error, null, null, CollectorErrorKind.Unauthorized, "A Stripe recusou a chave.", 1));
+
+        Assert.Equal(AreaStatusKind.Ok, vm.Status.Kind);
+        Assert.Equal("A Stripe recusou a chave.", vm.SalesProblem);
+
+        sales.Value = new SalesOverview([FakeSales.Of("loja", 100m, 0, 0, 1)]);
+        h.Control.Raise(new SourceStatus(SourceIds.SitesSales, SourceState.Running, null, null, null, null, 0));
+        h.Control.Raise(new SourceStatus(SourceIds.SitesSales, SourceState.Ok, h.Time.GetUtcNow(), null, null, null, 0));
+
+        Assert.True(vm.Money.HasSales);
+        Assert.Equal(string.Empty, vm.SalesProblem);
     }
 
     [Fact]
@@ -551,10 +619,10 @@ public class AreaViewModelTests
     public async Task Refresh_now_asks_the_scheduler_for_each_source_of_the_area()
     {
         var h = new Harness();
-        var vm = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), h.Context);
+        var vm = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), new FakeSales(), h.Context);
 
         await vm.RefreshNowCommand.ExecuteAsync(null);
 
-        Assert.Equal([SourceIds.SitesAnalytics, SourceIds.SitesUptime], h.Control.Refreshed);
+        Assert.Equal([SourceIds.SitesAnalytics, SourceIds.SitesUptime, SourceIds.SitesSales], h.Control.Refreshed);
     }
 }

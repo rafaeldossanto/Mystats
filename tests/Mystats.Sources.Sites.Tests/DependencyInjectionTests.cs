@@ -2,6 +2,7 @@ using Mystats.Core.Collection;
 using Mystats.Core.Config;
 using Mystats.Data.Repositories;
 using Mystats.Sources.Sites.Analytics;
+using Mystats.Sources.Sites.Sales;
 using Mystats.Sources.Sites.Tests.Support;
 using Mystats.Sources.Sites.Uptime;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +18,8 @@ public sealed class DependencyInjectionTests
         services.AddSingleton<ISecretStore>(FakeSecretStore.WithToken());
         services.AddSingleton<ISitesDailyRepository, FakeSitesDailyRepository>();
         services.AddSingleton<ISitesCheckRepository, FakeSitesCheckRepository>();
+        services.AddSingleton<ISiteSalesRepository, FakeSiteSalesRepository>();
+        services.AddSingleton<ISiteKeyStore>(new SiteKeyStore(new InMemorySecretVault()));
         return services;
     }
 
@@ -59,6 +62,21 @@ public sealed class DependencyInjectionTests
         using ServiceProvider provider = services.BuildServiceProvider();
 
         Assert.False(PrimaryHandler(provider, nameof(CloudflareClient)).AllowAutoRedirect);
+    }
+
+    [Fact]
+    public void The_sales_are_registered_apart_and_the_stripe_client_follows_no_redirect()
+    {
+        ServiceCollection services = Services();
+        services.AddMystatsSalesSource();
+        services.AddMystatsSalesSource();
+        using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
+
+        ICollector sales = Assert.Single(provider.GetServices<ICollector>());
+        Assert.Equal(("sites.sales", TimeSpan.FromHours(1)), (sales.SourceId, sales.DefaultInterval));
+        Assert.IsType<SalesKeyCheck>(provider.GetRequiredService<ISalesKeyCheck>());
+        Assert.False(PrimaryHandler(provider, nameof(StripeClient)).AllowAutoRedirect);
+        Assert.DoesNotContain(services, d => d.ServiceType.Name.Contains("LoggingScopeHttpMessageHandler", StringComparison.Ordinal));
     }
 
     // The handler at the end of the client's pipeline: the one that connects and decides about redirects.

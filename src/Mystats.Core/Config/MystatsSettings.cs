@@ -71,7 +71,8 @@ public enum CollectionMode
 
     /// <summary>
     /// A server worker collects finance, health, Strava and sites into the shared database; the app collects only AI usage
-    /// (it reads local files) and shows the other sources' status from <c>sync_runs</c>.
+    /// (it reads local files) and the sales (their Stripe keys stay in this PC's vault) and shows the other sources' status
+    /// from <c>sync_runs</c>.
     /// </summary>
     Remote,
 }
@@ -82,8 +83,8 @@ public sealed record CollectionSettings
     /// <summary>Local (default) or remote collection.</summary>
     public CollectionMode Mode { get; init; } = CollectionMode.Local;
 
-    /// <summary>Whether the app collects <paramref name="sourceId"/> itself: always in local mode, only AI in remote mode.</summary>
-    public bool RunsInApp(string sourceId) => Mode == CollectionMode.Local || string.Equals(sourceId, SourceIds.Ai, StringComparison.Ordinal);
+    /// <summary>Whether the app collects <paramref name="sourceId"/> itself: always in local mode, only AI and sales in remote mode.</summary>
+    public bool RunsInApp(string sourceId) => Mode == CollectionMode.Local || sourceId is SourceIds.Ai or SourceIds.SitesSales;
 }
 
 /// <summary>A site shown in the Sites area.</summary>
