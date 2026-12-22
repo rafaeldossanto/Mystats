@@ -229,15 +229,16 @@ public sealed class ChartView : FrameworkElement
             Color color = ColorOf(series);
             var pen = new Pen(Solid(color), 2) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
             pen.Freeze();
-            var fill = new LinearGradientBrush(Color.FromArgb(wash, color.R, color.G, color.B), Color.FromArgb(0, color.R, color.G, color.B), 90);
-            fill.Freeze();
+            // The wash starts at zero, so a day under it hangs down from the zero line instead of standing on the bottom.
+            double zero = Y(Math.Clamp(0, scale.Min, scale.Max), scale);
+            LinearGradientBrush fill = Wash(color, wash, zero);
             Point? last = null;
             foreach (List<Point> run in Runs(series.Values, model.Labels.Count, scale))
             {
                 last = run[^1];
                 if (run.Count > 1)
                 {
-                    context.DrawGeometry(fill, null, Curve(run, _plot.Bottom));
+                    context.DrawGeometry(fill, null, Curve(run, zero));
                     context.DrawGeometry(null, pen, Curve(run, null));
                 }
             }
@@ -247,6 +248,21 @@ public sealed class ChartView : FrameworkElement
                 context.DrawEllipse(Theme("SheetBrush"), pen, end, 4, 4);
             }
         }
+    }
+
+    /// <summary>The colour that fades towards the zero line, from both sides when the axis goes below it.</summary>
+    private LinearGradientBrush Wash(Color color, byte wash, double zero)
+    {
+        Color full = Color.FromArgb(wash, color.R, color.G, color.B);
+        Color none = Color.FromArgb(0, color.R, color.G, color.B);
+        LinearGradientBrush brush = zero >= _plot.Bottom
+            ? new LinearGradientBrush(full, none, 90)
+            : new LinearGradientBrush([new GradientStop(full, 0), new GradientStop(none, (zero - _plot.Top) / _plot.Height), new GradientStop(full, 1)], _plot.TopLeft, _plot.BottomLeft)
+            {
+                MappingMode = BrushMappingMode.Absolute,
+            };
+        brush.Freeze();
+        return brush;
     }
 
     /// <summary>The points of a series, split where a day has no value.</summary>
