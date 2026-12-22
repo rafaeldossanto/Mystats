@@ -14,7 +14,7 @@ Com o servidor, o banco sai do PC. Os dados ficam em dia 24 horas por dia, mesmo
 ```
 
 - **`Mystats.Worker`** roda os coletores de finanças, Google Health, Strava e sites, com os mesmos intervalos, backoff e respeito ao `Retry-After` do app. Ele é quem escreve no banco, mas nunca cria a chave de dados: sem a marca do app no banco, ou com a chave errada, ele não sobe.
-- **O uso de IA continua no PC**, porque lê arquivos locais. No modo "Coleta no servidor", o app coleta só isso e mostra o status das outras fontes a partir do que o worker gravou em `sync_runs`.
+- **O uso de IA continua no PC**, porque lê arquivos locais. No modo "Coleta no servidor", o app coleta só isso e as vendas da Stripe (as chaves ficam só no cofre do PC) e mostra o status das outras fontes a partir do que o worker gravou em `sync_runs`.
 - **Uma fonte, um coletor.** Antes de cada coleta, o processo pega a trava da fonte em `collector_leases`. Quem não consegue pular aquela vez, sem contar como erro. O app e o worker usam a mesma trava, então um PC mal configurado não coleta em dobro. Isso importa principalmente para o Strava, que troca o refresh token a cada uso.
 - Cada execução em `sync_runs` diz quem rodou (`holder`): `app:<id>` ou `worker:<id>`, com um id aleatório por processo, sem nome de máquina.
 
@@ -86,11 +86,11 @@ Permissões IAM:
 
    O MCP não tem `settings.json`: com outro banco que não o `mystats`, ponha o nome dele no `.env` (por exemplo `MYSTATS_DATABASE=cockpit`).
 
-6. **No app do PC:** aponte a connection string do Mongo para o banco da nuvem (pela Tailscale) e ligue "Coleta no servidor" em Configurações → Geral. A partir daí, o PC coleta só o uso de IA.
+6. **No app do PC:** aponte a connection string do Mongo para o banco da nuvem (pela Tailscale) e ligue "Coleta no servidor" em Configurações → Banco de dados. A partir daí, o PC coleta só o uso de IA.
 
 ## Sair de uma conta no modo remoto
 
-No modo "Coleta no servidor", o login que vale é o do servidor: o refresh token está no AWS Secrets Manager, e o do Strava muda a cada renovação. Por isso **Sair** (Configurações → Saúde ou Strava) passa pelo worker antes de dizer que deu certo:
+No modo "Coleta no servidor", o login que vale é o do servidor: o refresh token está no AWS Secrets Manager, e o do Strava muda a cada renovação. Por isso **Sair** (Configurações → Saúde ou Treinos) passa pelo worker antes de dizer que deu certo:
 
 1. O app grava um pedido em `sign_out_requests`, só com a fonte e a hora, sempre no banco real (mesmo no modo demonstração, porque o worker não lê a cópia `_demo`). Os pedidos somem sozinhos depois de 30 dias.
 2. O worker lê os pedidos a cada 30 segundos. Para cada um, ele pega a trava da fonte em `collector_leases` com um dono próprio (`worker-sign-out:<id>`), então nenhuma coleta roda nem grava um token novo enquanto ele sai. Se uma coleta está com a trava, o pedido espera a rodada seguinte.

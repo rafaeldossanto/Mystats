@@ -41,6 +41,9 @@ public sealed record DemoDataSet
     /// <summary>Availability checks.</summary>
     public IReadOnlyList<SiteCheckDocument> SiteChecks { get; init; } = [];
 
+    /// <summary>Daily sales: only one of the two sites sells.</summary>
+    public IReadOnlyList<SiteSalesDocument> SiteSales { get; init; } = [];
+
     /// <summary>Daily health metrics.</summary>
     public IReadOnlyList<HealthDailyDocument> HealthDaily { get; init; } = [];
 
@@ -128,6 +131,7 @@ public static class DemoDataGenerator
             AiStatus = AiStatus(aiDaily, today, now),
             SitesDaily = SitesDaily(days),
             SiteChecks = SiteChecks(now, today, time),
+            SiteSales = SiteSales(days),
             HealthDaily = Health(days, time),
             SyncRuns = SourceIds.All.SelectMany(source => Enumerable.Range(0, 5).Select(i =>
             {
@@ -467,14 +471,82 @@ public static class DemoDataGenerator
                 Requests = visits * 35,
                 UniqueVisitors = (long)(visits * 0.7),
                 Bytes = visits * 35 * 45_000,
+                Countries = SiteCountries("exemplo", day, visits * 35),
+                Pages = SitePages("exemplo", day, (long)(visits * 1.8), [("/", 40), ("/produtos", 18), ("/precos", 13), ("/blog/primeiros-passos", 9), ("/ajuda", 7), ("/blog/novidades", 5), ("/contato", 4), ("/sobre", 3), ("/termos", 1)]),
+                Referrers = SiteReferrers("exemplo", day, visits, [("", 44), ("google.com", 29), ("instagram.com", 11), ("linkedin.com", 6), ("bing.com", 4), ("blog.example.org", 4), ("youtube.com", 2)]),
             });
 
             // The second site has no proxy: only Web Analytics numbers exist.
             long portfolioVisits = (long)(60 * (0.4 + Unit($"visits|portfolio|{day}")));
-            result.Add(new SitesDailyDocument { Site = "portfolio", Day = day, Visits = portfolioVisits, PageViews = (long)(portfolioVisits * 1.4) });
+            long portfolioPages = (long)(portfolioVisits * 1.4);
+            result.Add(new SitesDailyDocument
+            {
+                Site = "portfolio",
+                Day = day,
+                Visits = portfolioVisits,
+                PageViews = portfolioPages,
+                Countries = SiteCountries("portfolio", day, portfolioPages),
+                Pages = SitePages("portfolio", day, portfolioPages, [("/", 60), ("/projetos", 28), ("/contato", 12)]),
+                Referrers = SiteReferrers("portfolio", day, portfolioVisits, [("", 55), ("linkedin.com", 30), ("github.com", 15)]),
+            });
         }
 
         return result;
+    }
+
+    /// <summary>A day's traffic split among countries: most of it from Brazil, the rest spread over the world.</summary>
+    private static List<SiteCountryDocument> SiteCountries(string site, string day, long total)
+    {
+        (string Country, double Weight)[] weights =
+        [
+            ("BR", 46), ("US", 15), ("PT", 9), ("AR", 5), ("DE", 4), ("MX", 3.4), ("FR", 2.8), ("GB", 2.6), ("ES", 2.4), ("JP", 1.8), ("CA", 1.6),
+            ("IN", 1.5), ("CO", 1.2), ("CL", 1.1), ("AO", 0.9), ("IT", 0.8), ("AU", 0.7), ("NL", 0.7), ("ZA", 0.5), ("KR", 0.4), ("SG", 0.3), ("MZ", 0.3),
+        ];
+        double all = weights.Sum(w => w.Weight);
+        return weights
+            .Select(w => new SiteCountryDocument
+            {
+                Country = w.Country,
+                Count = (long)(total * w.Weight / all * (0.7 + (0.6 * Unit($"country|{site}|{w.Country}|{day}")))),
+            })
+            .Where(c => c.Count > 0)
+            .ToList();
+    }
+
+    private static List<SitePageDocument> SitePages(string site, string day, long total, (string Path, double Weight)[] weights) =>
+        Split($"page|{site}|{day}", total, weights).Select(p => new SitePageDocument { Path = p.Name, Views = p.Count }).ToList();
+
+    private static List<SiteReferrerDocument> SiteReferrers(string site, string day, long total, (string Host, double Weight)[] weights) =>
+        Split($"referrer|{site}|{day}", total, weights).Select(r => new SiteReferrerDocument { Host = r.Name, Visits = r.Count }).ToList();
+
+    private static IEnumerable<(string Name, long Count)> Split(string seed, long total, (string Name, double Weight)[] weights)
+    {
+        double all = weights.Sum(w => w.Weight);
+        return weights
+            .Select(w => (w.Name, Count: (long)(total * w.Weight / all * (0.7 + (0.6 * Unit($"{seed}|{w.Name}"))))))
+            .Where(w => w.Count > 0);
+    }
+
+    /// <summary>A product at R$ 49,90, with Stripe's fee on each payment and a refund now and then (the fee is not given back).</summary>
+    private static List<SiteSalesDocument> SiteSales(IReadOnlyList<string> days)
+    {
+        const decimal price = 49.90m;
+        const decimal fee = 2.38m;
+        return days.Select(day =>
+        {
+            int count = (int)(Unit($"sales|{day}") * 5);
+            decimal gross = count * price;
+            decimal fees = count * fee;
+            decimal refunds = Unit($"refund|{day}") < 0.07 ? price : 0;
+            return new SiteSalesDocument
+            {
+                Site = "exemplo",
+                Day = day,
+                Amounts = count == 0 && refunds == 0
+                    ? []
+                    : [new SiteSalesAmount { Currency = "BRL", Gross = gross, Refunds = refunds, Fees = fees, Net = gross - refunds - fees, Count = count }],
+            };
+        }).ToList();
     }
 
     private static List<SiteCheckDocument> SiteChecks(DateTimeOffset now, string today, TimeProvider time)

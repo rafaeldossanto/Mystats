@@ -1,6 +1,8 @@
-# Sites — coletores (T08)
+# Sites — coletores (T08 e vendas)
 
 Projeto `src/Mystats.Sources.Sites`, testes em `tests/Mystats.Sources.Sites.Tests`. Liga-se no host com `services.AddMystatsSitesSource()` (depois de `AddMystatsCore` e `AddMystatsData`): registra **dois** coletores como `ICollector`, a sonda HTTP e o cliente tipado da Cloudflare. Os dois leem os sites de `settings.json` (`sites`).
+
+O terceiro, `sites.sales` (vendas pela Stripe), só o app registra, com `services.AddMystatsSalesSource()`: o worker do servidor não o tem.
 
 ## Configuração
 
@@ -23,12 +25,12 @@ Cada site em `settings.json` pode ter estes campos (todos são identificadores, 
 
 | Campo | Para quê |
 |---|---|
-| `id` | chave do site no banco (`sites_daily.site`, `sites_checks.site`) |
+| `id` | chave do site no banco (`sites_daily.site`, `sites_checks.site`, `sites_sales.site`) e no nome da chave da Stripe no cofre |
 | `url` | endereço checado pelo `sites.uptime` (`http` ou `https`) |
-| `cloudflareZoneId` | site **com proxy** (nuvem laranja): números da zona |
-| `webAnalyticsSiteTag` + `cloudflareAccountId` | site **sem proxy**, com o Web Analytics: visitas e páginas vistas. A consulta é por conta, então os dois são obrigatórios |
+| `cloudflareZoneId` | site **com proxy** (nuvem laranja): visitas, páginas mais vistas, requisições e países |
+| `webAnalyticsSiteTag` + `cloudflareAccountId` | site com o **Web Analytics**: de onde vêm as visitas e, num site **sem proxy**, também as visitas, as páginas e os países. A consulta é por conta, então os dois são obrigatórios |
 
-Um site pode ter os dois conjuntos. O token da Cloudflare **não** fica no arquivo: vai no Gerenciador de Credenciais (`Mystats:CloudflareApiToken`, pela tela de Configurações) ou na variável `MYSTATS_CLOUDFLARE_API_TOKEN`.
+Um site pode ter os dois conjuntos, e com proxy vale a pena: só o Web Analytics sabe a origem das visitas. O token da Cloudflare **não** fica no arquivo: vai no Gerenciador de Credenciais (`Mystats:CloudflareApiToken`, pela tela de Configurações) ou na variável `MYSTATS_CLOUDFLARE_API_TOKEN`.
 
 ### Token da Cloudflare, só leitura (passo a passo)
 
@@ -69,8 +71,31 @@ query ($zoneTag: string, $from: Date!, $to: Date!) {
   viewer { zones(filter: { zoneTag: $zoneTag }) {
     httpRequests1dGroups(limit: 40, filter: { date_geq: $from, date_leq: $to }, orderBy: [date_ASC]) {
       dimensions { date }
-      sum { requests pageViews bytes }
+      sum { requests bytes countryMap { clientCountryName requests } }
       uniq { uniques }
+    }
+  } }
+}
+```
+
+**Navegadores da zona** (também `cloudflareZoneId`):
+
+```graphql
+query ($zoneTag: string, $from: Date!, $to: Date!) {
+  viewer { zones(filter: { zoneTag: $zoneTag }) {
+    pages: httpRequestsAdaptiveGroups(limit: 10000, filter: { date_geq: $from, date_leq: $to, requestSource: "eyeball",
+        clientRequestHTTPMethodName: "GET", edgeResponseStatus: 200, edgeResponseContentTypeName: "html",
+        verifiedBotCategory: "", userAgentBrowser_neq: "Unknown" }, orderBy: [count_DESC]) {
+      count
+      sum { visits }
+      avg { sampleInterval }
+      dimensions { date userAgent clientRequestPath }
+    }
+    assets: httpRequestsAdaptiveGroups(limit: 10000, filter: { date_geq: $from, date_leq: $to, requestSource: "eyeball",
+        edgeResponseStatus_in: [200, 304],
+        edgeResponseContentTypeName_in: ["css", "js", "png", "jpeg", "webp", "svg", "gif", "ico", "ttf", "woff", "woff2"] }, orderBy: [count_DESC]) {
+      count
+      dimensions { date userAgent }
     }
   } }
 }
@@ -86,15 +111,44 @@ query ($accountTag: string, $siteTag: string, $from: Date!, $to: Date!) {
       sum { visits }
       dimensions { date }
     }
+    countries: rumPageloadEventsAdaptiveGroups(limit: 5000, filter: { siteTag: $siteTag, date_geq: $from, date_leq: $to }, orderBy: [date_ASC]) {
+      count
+      dimensions { date countryName }
+    }
+    pages: rumPageloadEventsAdaptiveGroups(limit: 5000, filter: { … }, orderBy: [count_DESC]) {
+      count
+      dimensions { date requestPath }
+    }
+    referrers: rumPageloadEventsAdaptiveGroups(limit: 5000, filter: { … }, orderBy: [count_DESC]) {
+      sum { visits }
+      dimensions { date refererHost }
+    }
   } }
 }
 ```
 
 (No coletor a consulta vai numa linha só, como a Cloudflare pede.)
 
-Mapeamento para `sites_daily`: zona → `requests`, `pageViews`, `uniqueVisitors` (`uniq.uniques`) e `bytes`; Web Analytics → `visits` (`sum.visits`) e `pageViews` (`count`). Quando o site tem os dois, as **páginas vistas e as visitas vêm do Web Analytics** (conta navegadores de verdade) e o resto vem da zona.
+Mapeamento para `sites_daily`:
 
-- **Janela:** um site que ainda não tem nenhum dia gravado nos últimos 30 dias lê **30 dias** (a janela termina hoje); depois, **os últimos 3 dias**, porque os dias recentes ainda mudam. Um site novo tem a sua própria janela de 30 dias.
+| Campo | Com zona | Sem zona, ou dia sem nenhuma requisição pela zona |
+|---|---|---|
+| `requests`, `uniqueVisitors`, `bytes` | conjunto diário da zona, **com os robôs** | vazio |
+| `countries` | requisições por país (`countryMap`), com os robôs | páginas vistas por país |
+| `visits`, `pageViews`, `pages` | navegadores da zona, **sem os robôs** (abaixo) | Web Analytics |
+| `referrers` | Web Analytics, se o site tiver | Web Analytics |
+
+**Visitas sem os robôs** (`BrowserVisits`). Num site pequeno, a maior parte das visitas que a Cloudflare conta é de robôs, e muitos dizem ser um navegador comum: o nome não prova nada. O que os entrega é que baixam a página e mais nada, enquanto um navegador baixa também o que a página precisa para aparecer. Então, em cada dia, só contam as visitas dos navegadores (`userAgent`) que baixaram pelo menos um estilo, script, fonte ou imagem para cada 4 páginas (uma parte pode estar no cache deles). O `userAgent` só é comparado, nunca gravado, e o IP nem é pedido. É uma estimativa: um robô que desenha a página inteira ainda conta, e um navegador com tudo no cache fica de fora.
+
+**Por que não o Web Analytics para as visitas:** ele guarda uma amostra de cerca de 1 em cada 10, então quase todo dia de um site pequeno saía com zero.
+
+**Páginas** (`{ path, views }`) e **origens** (`{ host, visits }`): até 50 de cada por dia, textos de até 200 caracteres. O caminho não leva o que vem depois do `?`. A origem é o domínio da página que tinha o link, sem `www.`; vazia é acesso direto (digitado, favorito ou aplicativo). Um link do próprio site não é origem. A tela de um site soma os 30 dias em "Páginas mais vistas" e "De onde vêm as visitas"; cada cartão só aparece quando há o que mostrar, e o das origens só quando alguma visita veio de outro site.
+
+**Países:** os códigos são os da Cloudflare: ISO de duas letras, `T1` para a rede Tor e `XX` para origem desconhecida. A tela de Sites soma os 30 dias no globo e na lista "Países", e diz embaixo o que foi contado.
+
+- **Janela:** um site sem nenhum dia lido nos últimos 30 (ou lido antes de existirem os países e as páginas) lê **30 dias**, terminando hoje; depois, continua do último dia lido, com pelo menos **os últimos 3 dias**, porque os dias recentes ainda mudam. Um site novo tem a sua própria janela de 30 dias.
+- **De 3 em 3 dias:** os conjuntos amostrados (navegadores da zona e Web Analytics) são lidos em janelas de 3 dias, porque numa janela longa a Cloudflare amostra mais e perde visitas. São 10 consultas de cada na primeira leitura e uma nas seguintes.
+- **Dia sem número não é zero:** dos dias mais antigos a Cloudflare guarda só 1 em cada 10 registros. Se sobraram menos de 100, as visitas do dia ficam **vazias** (a tela mostra um intervalo no gráfico) em vez de um número chutado. Um dia sem nenhuma página só vira zero se estiver nos últimos 3 e tiver tido requisições.
 - **O dia é a data da Cloudflare, em UTC** (`yyyy-MM-dd`), não o dia local do PC: perto da meia-noite de Brasília, o "hoje" da Cloudflare pode já ser o dia seguinte. As telas leem por dia local, então a diferença de até 3 horas aparece nesses dias de borda.
 - A Cloudflare não devolve os dias sem tráfego: dentro da janela de uma consulta que deu certo, eles são gravados com **zero**. O que uma consulta que falhou não trouxe **mantém o valor já gravado**.
 
@@ -112,10 +166,61 @@ Mapeamento para `sites_daily`: zona → `requests`, `pageViews`, `uniqueVisitors
 
 As mensagens são fixas, em português, e nunca levam domínio, zona, conta, token ou conteúdo da resposta. O cliente não escreve log e o log de requisições do `HttpClient` é removido. O texto dos `errors` do GraphQL nem é lido, porque pode citar a consulta.
 
+## `sites.sales` — a cada 1 hora
+
+Lê o que cada site vendeu pela Stripe. **Só existe na tela quando existe venda:** o cartão, o gráfico, a coluna "Líquido" e a linha no resumo aparecem para um site com pelo menos um pagamento nos últimos 365 dias. Um site com chave e sem venda continua igual aos outros.
+
+### Uma chave por site
+
+Todo o movimento de uma conta da Stripe conta para o site que tem a chave dela, então **cada site que vende precisa da sua própria conta** (a Stripe deixa ter várias contas no mesmo login). A chave vai em *Configurações → Sites → o site → Vendas pela Stripe*, e fica no Gerenciador de Credenciais como `Mystats:StripeKey:<id do site>`. Não há variável de ambiente nem cópia na AWS: as vendas são sempre lidas por este PC, mesmo com a coleta no servidor. Remover o site e salvar apaga a chave dele.
+
+Só entra **chave restrita do modo real** (`rk_live_`), que o app confere com a Stripe antes de guardar. A chave secreta (`sk_`) é recusada porque pode movimentar dinheiro; a de teste (`rk_test_`), porque traria vendas que não aconteceram.
+
+Passo a passo na Stripe, com a conta do site selecionada e o modo de teste desligado:
+
+1. Abra **Desenvolvedores → Chaves de API** e crie uma chave restrita (*Create restricted key*; em telas mais novas, *Create secret key* e depois permissões personalizadas).
+2. Dê um nome, por exemplo `Mystats (leitura)`.
+3. Em **Balance** (saldo), escolha **Read** (leitura). Deixe todo o resto em *None*.
+4. Crie a chave e copie o valor: a Stripe o mostra uma vez só.
+
+### O que é lido e como a conta é feita
+
+`GET https://api.stripe.com/v1/balance_transactions`, em páginas de 100, filtrado por `created`. São só os movimentos do saldo: nenhum dado de cliente ou de cartão. De cada um o app usa `id`, `amount`, `fee`, `currency`, `created` e `reporting_category`; a descrição não é lida.
+
+| Linha | De onde vem (`reporting_category`) |
+|---|---|
+| Faturamento | `charge`, menos `charge_failure` (pagamento que falhou dias depois) e `partial_capture_reversal` |
+| Devoluções e ajustes | `refund`, `refund_failure`, `dispute`, `dispute_reversal`, `other_adjustment` |
+| Taxas da Stripe | o campo `fee` de todos os movimentos acima, mais `fee`, `tax` e `network_cost` |
+| **Lucro líquido** | faturamento − devoluções e ajustes − taxas |
+
+O resto só muda o dinheiro de lugar (saque para o banco, depósito, transferência, reserva, adiantamento) e fica de fora. **O líquido é o que sobra na Stripe**: não desconta hospedagem, anúncios nem os impostos da empresa.
+
+Grava em `sites_sales` um documento por site e dia local (`site`, `day`, `keyMark`, `amounts[]` com `currency`, `gross`, `refunds`, `fees`, `net`, `count`), inclusive os dias sem movimento. Moedas diferentes nunca são somadas entre si; o gráfico usa a que tem mais pagamentos.
+
+- **Janela:** na primeira vez, os últimos **365 dias**, de 31 em 31, gravando a cada janela (uma leitura interrompida continua de onde parou). Depois, a partir de 2 dias antes do último dia gravado.
+- **Troca de chave:** `keyMark` são os 8 primeiros caracteres do SHA-256 da chave. Uma chave nova lê os 365 dias outra vez, para uma conta não ficar misturada com a outra.
+- O problema de um site não impede a leitura dos outros; a coleta termina com esse problema. Só a falta de rede encerra tudo.
+
+| Situação | Resultado |
+|---|---|
+| nenhum site com chave | `NotConfigured` (não aparece nem gera alerta) |
+| HTTP 401 | `Unauthorized`: "A Stripe recusou a chave. Ela pode ter sido apagada ou ter vencido." |
+| HTTP 403 | `Unauthorized`: "A chave da Stripe não tem a permissão de leitura do saldo (Balance)." |
+| HTTP 429 | `RateLimited`, com o `Retry-After` |
+| rede ou tempo esgotado (30 s) | `Network` |
+| HTTP 5xx, outro 4xx ou resposta ilegível | `ProviderError` |
+
+Depois de 3 intervalos sem sucesso, o sino avisa "coleta atrasada". As mensagens nunca citam a chave, o site ou um valor.
+
 ## Limites e pendências
 
-- **Os nomes do Web Analytics (`rumPageloadEventsAdaptiveGroups`, `siteTag`, `sum { visits }`, `count`, a dimensão `date`) não estão na documentação pública da Cloudflare.** Vêm de relatos e códigos de terceiros. A página oficial sobre o GraphQL (`developers.cloudflare.com/analytics/graphql-api/`) confirma o endpoint, o `Authorization: Bearer`, o formato `viewer { zones / accounts }`, o filtro `zoneTag`/`accountTag` e a forma do array `errors`. Ela **não cita** `httpRequests1dGroups`, mas descreve o conjunto vizinho `httpRequests1mGroups` com `sum { pageViews requests bytes }`, `uniq { uniques }`, `date_geq`/`date_leq` e uma dimensão `date`. Por isso a primeira coleta com a conta real é a prova final: se uma consulta falhar, o sintoma é o `ProviderError` do último item da tabela acima.
+- **As vendas ainda não foram conferidas com uma conta real da Stripe:** os testes usam uma Stripe falsa, feita a partir da documentação e dos tipos do pacote oficial. Na primeira venda, compare o líquido com o relatório de saldo do painel da Stripe.
+
+- **As três consultas foram conferidas em 22/12/2026 numa conta real do plano gratuito**, cobrindo 30 dias, e responderam sem erro. O `httpRequestsAdaptiveGroups` aceita até 30 dias nesse plano, e a origem das visitas (`clientRefererHost`) não está liberada nele. Os nomes do Web Analytics (`rumPageloadEventsAdaptiveGroups`, `siteTag`, `sum { visits }`, `count`, `countryName`) não estão na documentação pública da Cloudflare, então podem mudar sem aviso: o sintoma seria o `ProviderError` do último item da tabela acima.
 - A retenção do `httpRequests1dGroups` por plano não está na documentação lida; a janela de 30 dias é pequena de propósito. O Web Analytics guarda eventos brutos por pouco tempo e amostra os mais antigos, então o histórico do Mystats (o snapshot diário) é a cópia que importa.
 - A documentação não cita o `Retry-After`; o coletor repassa o `Retry-After` ao agendador quando ele vier.
-- O Web Analytics devolve números amostrados em sites pequenos (`sampleInterval`); o Mystats grava o que vem, sem corrigir.
+- As visitas, as páginas e as origens que vêm do Web Analytics são amostradas (`sampleInterval`); o Mystats grava o que vem, sem corrigir. Por isso a soma das origens pode ser menor que o total de visitas.
+- As visitas são de toda a zona: dois sites em subdomínios da mesma zona recebem os mesmos números.
+- Em um site muito grande, a lista de 10.000 linhas por janela deixa de fora as combinações menos comuns de navegador e página.
 - Fora desta tarefa: downloads das releases do GitHub (item opcional da T08) e o cartão da tela de Sites (T03).

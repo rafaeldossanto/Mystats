@@ -6,6 +6,15 @@ public static class Palette
     /// <summary>The series colors.</summary>
     public static IReadOnlyList<string> Series { get; } = ["#3D5AFE", "#8C9EFF", "#F472B6", "#22D3EE", "#FB923C", "#A78BFA", "#94A3B8"];
 
+    /// <summary>The accent of the finance area (<c>FinanceColor</c> in the theme).</summary>
+    public const string Finance = "#3CC48D";
+
+    /// <summary>The accent of the Sites space (<c>SitesColor</c>).</summary>
+    public const string Sites = "#38B6F0";
+
+    /// <summary>The accent of the health area (<c>HealthColor</c>).</summary>
+    public const string Health = "#FF7B8A";
+
     /// <summary>The color of the series at <paramref name="index"/>, cycling.</summary>
     public static string At(int index) => Series[index % Series.Count];
 }
@@ -35,13 +44,21 @@ public enum Tone
 /// <param name="Tone">How to color the value.</param>
 public sealed record CardLine(string Label, string Value, Tone Tone = Tone.Neutral);
 
+/// <summary>One figure of the strip at the top of a page.</summary>
+/// <param name="Label">What it is.</param>
+/// <param name="Value">The figure, already formatted.</param>
+/// <param name="Caption">The small line under it.</param>
+/// <param name="Tone">How to color the figure.</param>
+/// <param name="Bars">The days behind the figure, drawn as small bars; <c>null</c> to draw none.</param>
+public sealed record Kpi(string Label, string Value, string Caption, Tone Tone = Tone.Neutral, IReadOnlyList<double>? Bars = null);
+
 /// <summary>One series of a chart.</summary>
 /// <param name="Name">Legend and tooltip name.</param>
 /// <param name="Values">One value per label; <c>null</c> is a gap.</param>
 /// <param name="Color">Hex color.</param>
 public sealed record ChartSeries(string Name, IReadOnlyList<double?> Values, string Color);
 
-/// <summary>What a chart control draws. View models build it; the controls turn it into LiveCharts series.</summary>
+/// <summary>What a chart control draws. View models build it; <c>ChartView</c> draws it.</summary>
 /// <param name="Labels">The X axis labels (days or categories).</param>
 /// <param name="Series">The series.</param>
 /// <param name="Format">Formats a value for the Y axis (short).</param>

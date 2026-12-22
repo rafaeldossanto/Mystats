@@ -25,10 +25,18 @@ internal sealed class FakeSettingsStore : ISettingsStore
 
     public MystatsSettings Current { get; private set; }
 
+    /// <summary>What the next saves fail with.</summary>
+    public Exception? Failure { get; set; }
+
     public event EventHandler<MystatsSettings>? Changed;
 
     public Task SaveAsync(MystatsSettings settings, CancellationToken cancellationToken = default)
     {
+        if (Failure is not null)
+        {
+            return Task.FromException(Failure);
+        }
+
         Current = settings;
         Changed?.Invoke(this, settings);
         return Task.CompletedTask;

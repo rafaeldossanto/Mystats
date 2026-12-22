@@ -4,7 +4,7 @@ Painel para Windows, open source, que junta numa tela só o que você acompanha 
 
 - **Finanças**: saldo, patrimônio e gastos do mês, via Pluggy (Open Finance).
 - **Uso de IA**: tokens e limites por assistente de IA, com o código do [MiniInfos](https://github.com/rafaeldossanto/MiniInfos).
-- **Sites**: visitas, disponibilidade e validade do certificado, via Cloudflare.
+- **Sites**: visitas, países, disponibilidade e validade do certificado, via Cloudflare. Se um site vende pela Stripe, também o faturamento e o lucro líquido dele.
 - **Saúde**: passos, sono, frequência cardíaca e outras métricas, via Google Health API, e treinos (pace, subida, recordes, equipamentos), via Strava.
 
 Nada é fixo para uma pessoa: contas, domínios e fontes são configuração, e há um modo demonstração com dados sintéticos.
@@ -13,7 +13,7 @@ Nada é fixo para uma pessoa: contas, domínios e fontes são configuração, e 
 
 ## Instalar
 
-Baixe o `Mystats-Setup.exe` da [última release](https://github.com/rafaeldossanto/Mystats/releases/latest) e rode. A instalação é por usuário, sem administrador, em `%LOCALAPPDATA%\Programs\Mystats`, com atalho no menu Iniciar e a opção de abrir com o Windows (inicia escondido na bandeja). Ao lado do instalador há o `Mystats-Setup.exe.sha256`: para conferir o arquivo, compare com `Get-FileHash .\Mystats-Setup.exe -Algorithm SHA256`.
+Baixe o `Mystats-Setup.exe` da [última release](https://github.com/rafaeldossanto/Mystats/releases/latest) e rode. A instalação é por usuário, sem administrador, em `%LOCALAPPDATA%\Programs\Mystats`, com atalho no menu Iniciar, ícone na área de trabalho (dá para desmarcar) e a opção de abrir com o Windows (inicia escondido na bandeja). Ao lado do instalador há o `Mystats-Setup.exe.sha256`: para conferir o arquivo, compare com `Get-FileHash .\Mystats-Setup.exe -Algorithm SHA256`.
 
 O Mystats ainda precisa de um MongoDB (veja "MongoDB local" abaixo). Desinstalar não apaga o banco nem as credenciais do Gerenciador de Credenciais do Windows, e a pasta `%LOCALAPPDATA%\Mystats` só é apagada se você responder "Sim" à pergunta do desinstalador (a resposta padrão é "Não").
 
@@ -83,6 +83,7 @@ Tudo que não é segredo fica em `settings.json` (`%APPDATA%\Mystats`): modo dem
 | `GoogleClientId` | `MYSTATS_GOOGLE_CLIENT_ID` |
 | `GoogleClientSecret` | `MYSTATS_GOOGLE_CLIENT_SECRET` |
 | `GoogleRefreshToken` | nenhuma (só o cofre) |
+| `StripeKey:<id do site>` | nenhuma (só o cofre) |
 | `DataKey` | nenhuma (só o cofre) |
 
 A `DataKey` (32 bytes aleatórios) cifra a descrição e o estabelecimento das transações. Ela é gerada uma única vez, quando o banco ainda não tem marca de chave. **Guarde uma cópia:** se o banco tiver dados cifrados e a chave sumir do cofre (ou for outra), o Mystats para com um erro claro e não gera chave nova, porque isso deixaria os dados ilegíveis.

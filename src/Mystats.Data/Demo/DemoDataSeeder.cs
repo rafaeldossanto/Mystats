@@ -24,6 +24,7 @@ public sealed class DemoDataSeeder
     private readonly IAiStatusRepository _aiStatus;
     private readonly ISitesDailyRepository _sitesDaily;
     private readonly ISitesCheckRepository _siteChecks;
+    private readonly ISiteSalesRepository _siteSales;
     private readonly IHealthDailyRepository _healthDaily;
     private readonly SyncRunRepository _syncRuns;
     private readonly IStravaActivityRepository _stravaActivities;
@@ -44,6 +45,7 @@ public sealed class DemoDataSeeder
         IAiStatusRepository aiStatus,
         ISitesDailyRepository sitesDaily,
         ISitesCheckRepository siteChecks,
+        ISiteSalesRepository siteSales,
         IHealthDailyRepository healthDaily,
         SyncRunRepository syncRuns,
         IStravaActivityRepository stravaActivities,
@@ -62,6 +64,7 @@ public sealed class DemoDataSeeder
         _aiStatus = aiStatus;
         _sitesDaily = sitesDaily;
         _siteChecks = siteChecks;
+        _siteSales = siteSales;
         _healthDaily = healthDaily;
         _syncRuns = syncRuns;
         _stravaActivities = stravaActivities;
@@ -90,6 +93,7 @@ public sealed class DemoDataSeeder
         await _aiStatus.UpsertAsync(data.AiStatus.ToList(), cancellationToken).ConfigureAwait(false);
         await _sitesDaily.UpsertAsync(data.SitesDaily.ToList(), cancellationToken).ConfigureAwait(false);
         await _siteChecks.UpsertAsync(data.SiteChecks.ToList(), cancellationToken).ConfigureAwait(false);
+        await _siteSales.UpsertAsync(data.SiteSales.ToList(), cancellationToken).ConfigureAwait(false);
         await _healthDaily.UpsertAsync(data.HealthDaily.ToList(), cancellationToken).ConfigureAwait(false);
         await _stravaActivities.UpsertSummariesAsync(data.StravaActivities.ToList(), cancellationToken).ConfigureAwait(false);
         foreach (StravaActivityDetailData detail in data.StravaDetails)

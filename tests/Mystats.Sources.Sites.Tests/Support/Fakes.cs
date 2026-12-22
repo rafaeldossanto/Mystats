@@ -50,6 +50,8 @@ internal sealed record RecordedGraphQl(string Method, string Path, string? Autho
 {
     public bool IsZone => Query.Contains("httpRequests1dGroups", StringComparison.Ordinal);
 
+    public bool IsBrowsers => Query.Contains("httpRequestsAdaptiveGroups", StringComparison.Ordinal);
+
     public bool IsWebAnalytics => Query.Contains("rumPageloadEventsAdaptiveGroups", StringComparison.Ordinal);
 }
 

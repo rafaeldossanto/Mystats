@@ -16,8 +16,8 @@ Projeto `src/Mystats.Sources.Health`, testes em `tests/Mystats.Sources.Health.Te
    - não precisa cadastrar redirecionamento; o Mystats usa `http://127.0.0.1:<porta aleatória>/` e PKCE;
    - copie o **Client ID** e o **Client Secret** (num cliente de computador o segredo não é confidencial, mas o Mystats o trata como segredo mesmo assim).
 5. Se o Google recusar o tipo "App para computador" para a Health API, crie um cliente **"Aplicativo da Web"** (*Web Server*, o tipo que o guia de configuração da Health API descreve) e cadastre em "URIs de redirecionamento autorizados" **`http://127.0.0.1:PORTA/`** com uma porta fixa de sua escolha (por exemplo `53682`, entre 1024 e 65535). Depois, em Configurações → Saúde (Google), preencha "Porta fixa do login" com a mesma porta e salve.
-6. No Mystats, em **Configurações → Segredos**, salve o **Client ID** e o **Client Secret** (ficam no Gerenciador de Credenciais do Windows; variáveis de ambiente alternativas: `MYSTATS_GOOGLE_CLIENT_ID`, `MYSTATS_GOOGLE_CLIENT_SECRET`).
-7. Em **Configurações → Saúde (Google)**, clique em **Entrar com Google**, escolha a conta e **deixe marcadas todas as permissões** pedidas. Se alguma faltar, o Mystats recusa o login e avisa.
+6. No Mystats, em **Configurações → Saúde → Credencial do Google**, salve o **Client ID** e o **Client Secret** (ficam no Gerenciador de Credenciais do Windows; variáveis de ambiente alternativas: `MYSTATS_GOOGLE_CLIENT_ID`, `MYSTATS_GOOGLE_CLIENT_SECRET`).
+7. Logo abaixo, em **Sua conta do Google**, clique em **Entrar com Google**, escolha a conta e **deixe marcadas todas as permissões** pedidas. Se alguma faltar, o Mystats recusa o login e avisa.
 8. Abra o app **Google Health** com a mesma conta ao menos uma vez e confira que o relógio sincroniza (sem a conta vinculada a API responde `ACCOUNT_NOT_LINKED` e o Mystats explica).
 
 Quem baixar o Mystats repete esses passos no próprio projeto do Google Cloud: não existe um cliente embutido.
@@ -94,7 +94,7 @@ O corpo do `dailyRollUp` é `{"range":{"start":{"date":{year,month,day},"time":{
 
 ## Tela
 
-- **Configurações → Saúde (Google):** botões **Entrar com Google** / **Sair**, estado ("conectado (cofre)" / "não conectado"), a mensagem do último login e o campo opcional **Porta fixa do login** (só para o cliente tipo "Servidor web"). Depois de entrar, a coleta de saúde roda na hora (o histórico de 90 dias).
+- **Configurações → Saúde:** botões **Entrar com Google** / **Sair**, estado ("conectado (cofre)" / "não conectado"), a mensagem do último login e o campo opcional **Porta fixa do login**, em "Opções avançadas do login" (só para o cliente tipo "Servidor web"). Depois de entrar, a coleta de saúde roda na hora (o histórico de 90 dias).
 - **Cartão e aba de saúde:** o texto do estado do cartão passa a ser o aviso de "entrar de novo" (com "Abrir Configurações"); a aba mostra um aviso acima dos dados guardados, ou, sem dados, o estado vazio com a mesma orientação.
 
 ## O que foi confirmado nas páginas oficiais

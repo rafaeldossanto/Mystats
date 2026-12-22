@@ -2,6 +2,7 @@ using Mystats.Core.Collection;
 using Mystats.Core.Config;
 using Mystats.Core.Overview;
 using Mystats.Data.Documents;
+using Mystats.Data.Overview;
 using Mystats.Data.Tests.Support;
 
 namespace Mystats.Data.Tests;
@@ -134,6 +135,33 @@ public class SitesOverviewTests(MongoFixture mongo)
     };
 
     [Fact]
+    public async Task The_sales_have_only_the_sites_that_sold_with_the_month_and_the_year()
+    {
+        await using TestHost host = await new TestHost(mongo, Configured()).InitializedAsync();
+        static SiteSalesDocument Day(string site, string day, params SiteSalesAmount[] amounts) => new() { Site = site, Day = day, KeyMark = "mark", Amounts = amounts };
+        static SiteSalesAmount Brl(decimal gross, decimal refunds, decimal fees, int count) =>
+            new() { Currency = "BRL", Gross = gross, Refunds = refunds, Fees = fees, Net = gross - refunds - fees, Count = count };
+        await host.SiteSales.UpsertAsync(
+        [
+            Day("s1", "2025-03-20", Brl(9_999m, 0, 0, 1)), // more than a year ago
+            Day("s1", "2026-01-10", Brl(200m, 0, 8m, 2)),
+            Day("s1", "2026-03-19", Brl(100m, 49.90m, 4.38m, 2), new SiteSalesAmount { Currency = "USD", Gross = 10m, Net = 10m, Count = 1 }),
+            Day("s1", "2026-03-20"),
+            Day("s2", "2026-03-20", Brl(0, 0, 5m, 0)), // a fee and no sale
+            Day("ghost", "2026-03-20", Brl(50m, 0, 0, 1)),
+        ], Ct);
+
+        SalesOverview sales = await host.SalesQuery.GetAsync(Ct);
+
+        Assert.Equal([("s1", "BRL"), ("s1", "USD")], sales.Sites.Select(s => (s.SiteId, s.Currency)));
+        SiteSales real = sales.Sites[0];
+        Assert.Equal(new SalesTotal(100m, 49.90m, 4.38m, 45.72m, 2), real.Month);
+        Assert.Equal(new SalesTotal(300m, 49.90m, 12.38m, 237.72m, 4), real.Year);
+        Assert.Equal(30, real.NetSeries.Count);
+        Assert.Equal([new DailyPoint<decimal>("2026-03-19", 45.72m), new DailyPoint<decimal>("2026-03-20", 0m)], real.NetSeries.TakeLast(2));
+    }
+
+    [Fact]
     public async Task A_site_without_data_has_empty_figures()
     {
         await using TestHost host = await new TestHost(mongo, Configured()).InitializedAsync();
@@ -216,6 +244,50 @@ public class SitesOverviewTests(MongoFixture mongo)
         Assert.Equal(now.AddDays(-10), two.LastCheck!.At);
         Assert.Null(two.Availability7Days);
         Assert.Equal(5, two.CertificateDaysLeft);
+    }
+
+    [Fact]
+    public async Task Countries_are_summed_over_30_days_the_busiest_first()
+    {
+        static List<SiteCountryDocument> Of(params (string Country, long Count)[] rows) => rows.Select(r => new SiteCountryDocument { Country = r.Country, Count = r.Count }).ToList();
+        await using TestHost host = await new TestHost(mongo, Configured()).InitializedAsync();
+        await host.SitesDaily.UpsertAsync(
+        [
+            new SitesDailyDocument { Site = "s1", Day = "2026-03-20", Requests = 60, Countries = Of(("US", 30), ("BR", 30)) },
+            new SitesDailyDocument { Site = "s1", Day = "2026-02-19", Requests = 9, Countries = Of(("BR", 9)) },
+            new SitesDailyDocument { Site = "s1", Day = "2026-02-18", Requests = 500, Countries = Of(("CN", 500)) },
+            new SitesDailyDocument { Site = "s2", Day = "2026-03-20", PageViews = 4, Countries = Of(("PT", 4)) },
+            new SitesDailyDocument { Site = "s2", Day = "2026-03-19", PageViews = 2 },
+        ], Ct);
+
+        SitesOverview overview = await host.SitesQuery.GetAsync(Ct);
+
+        Assert.Equal([new CountryTraffic("BR", 39), new CountryTraffic("US", 30)], overview.Sites[0].Countries);
+        Assert.True(overview.Sites[0].CountriesCountRobots);
+        Assert.Equal([new CountryTraffic("PT", 4)], overview.Sites[1].Countries);
+        Assert.False(overview.Sites[1].CountriesCountRobots);
+    }
+
+    [Fact]
+    public async Task Pages_and_origins_are_summed_over_30_days_the_biggest_first()
+    {
+        static List<SitePageDocument> Pages(params (string Path, long Views)[] rows) => rows.Select(r => new SitePageDocument { Path = r.Path, Views = r.Views }).ToList();
+        static List<SiteReferrerDocument> From(params (string Host, long Visits)[] rows) => rows.Select(r => new SiteReferrerDocument { Host = r.Host, Visits = r.Visits }).ToList();
+        await using TestHost host = await new TestHost(mongo, Configured()).InitializedAsync();
+        await host.SitesDaily.UpsertAsync(
+        [
+            new SitesDailyDocument { Site = "s1", Day = "2026-03-20", Pages = Pages(("/", 5), ("/ajuda", 9)), Referrers = From(("", 3), ("social.example.com", 1)) },
+            new SitesDailyDocument { Site = "s1", Day = "2026-02-19", Pages = Pages(("/", 7)), Referrers = From(("social.example.com", 4)) },
+            new SitesDailyDocument { Site = "s1", Day = "2026-02-18", Pages = Pages(("/antiga", 500)) },
+            new SitesDailyDocument { Site = "s2", Day = "2026-03-20", Pages = Pages(Enumerable.Range(0, 30).Select(i => ($"/p{i:00}", 1L)).ToArray()) },
+        ], Ct);
+
+        SitesOverview overview = await host.SitesQuery.GetAsync(Ct);
+
+        Assert.Equal([new PageTraffic("/", 12), new PageTraffic("/ajuda", 9)], overview.Sites[0].Pages);
+        Assert.Equal([new ReferrerTraffic("social.example.com", 5), new ReferrerTraffic("", 3)], overview.Sites[0].Referrers);
+        Assert.Equal(SitesOverviewQuery.MaxRows, overview.Sites[1].Pages.Count);
+        Assert.Empty(overview.Sites[1].Referrers);
     }
 
     [Fact]

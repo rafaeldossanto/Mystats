@@ -65,16 +65,18 @@ internal sealed class TestHost : IAsyncDisposable
         AiStatus = new AiStatusRepository(Database);
         SitesDaily = new SitesDailyRepository(Database);
         SiteChecks = new SitesCheckRepository(Database);
+        SiteSales = new SiteSalesRepository(Database);
         HealthDaily = new HealthDailyRepository(Database);
         SyncRuns = new SyncRunRepository(Database);
         StravaActivities = new StravaActivityRepository(Database, DataKey);
         StravaStreams = new StravaStreamsRepository(Database, DataKey);
         StravaAthlete = new StravaAthleteRepository(Database, DataKey);
         HealthPoints = new HealthPointRepository(Database, DataKey);
-        Seeder = new DemoDataSeeder(Settings, Initializer, Time, Accounts, Transactions, Bills, Investments, InvestmentTransactions, FinanceDaily, AiDaily, AiStatus, SitesDaily, SiteChecks, HealthDaily, SyncRuns, StravaActivities, StravaAthlete);
+        Seeder = new DemoDataSeeder(Settings, Initializer, Time, Accounts, Transactions, Bills, Investments, InvestmentTransactions, FinanceDaily, AiDaily, AiStatus, SitesDaily, SiteChecks, SiteSales, HealthDaily, SyncRuns, StravaActivities, StravaAthlete);
         FinanceQuery = new FinanceOverviewQuery(FinanceDaily, Transactions, Bills, Accounts, Investments, InvestmentTransactions, SyncRuns, Time);
         AiQuery = new AiOverviewQuery(AiDaily, AiStatus, SyncRuns, Time);
         SitesQuery = new SitesOverviewQuery(SitesDaily, SiteChecks, SyncRuns, Settings, Time);
+        SalesQuery = new SalesOverviewQuery(SiteSales, Settings, Time);
         HealthQuery = new HealthOverviewQuery(HealthDaily, StravaActivities, StravaAthlete, HealthPoints, SyncRuns, Time);
     }
 
@@ -114,6 +116,8 @@ internal sealed class TestHost : IAsyncDisposable
 
     public SitesCheckRepository SiteChecks { get; }
 
+    public SiteSalesRepository SiteSales { get; }
+
     public HealthDailyRepository HealthDaily { get; }
 
     public SyncRunRepository SyncRuns { get; }
@@ -133,6 +137,8 @@ internal sealed class TestHost : IAsyncDisposable
     public AiOverviewQuery AiQuery { get; }
 
     public SitesOverviewQuery SitesQuery { get; }
+
+    public SalesOverviewQuery SalesQuery { get; }
 
     public HealthOverviewQuery HealthQuery { get; }
 

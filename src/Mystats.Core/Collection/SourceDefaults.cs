@@ -12,6 +12,7 @@ public static class SourceDefaults
         [SourceIds.Finance] = TimeSpan.FromHours(6),
         [SourceIds.SitesAnalytics] = TimeSpan.FromHours(1),
         [SourceIds.SitesUptime] = TimeSpan.FromMinutes(5),
+        [SourceIds.SitesSales] = TimeSpan.FromHours(1),
         [SourceIds.Health] = TimeSpan.FromHours(2),
         [SourceIds.Strava] = TimeSpan.FromHours(1),
     };

@@ -127,9 +127,9 @@ public abstract partial class AreaViewModel : ObservableObject, IDisposable
     /// <summary>Whether "refresh now" does anything (it does not in demonstration mode).</summary>
     public bool CanRefreshNow => !Settings.DemoMode;
 
-    /// <summary>Shows the Settings page.</summary>
+    /// <summary>Shows the Settings page, in the section of this area.</summary>
     [RelayCommand]
-    private void OpenSettings() => _context.Navigation.GoTo(AppPage.Settings);
+    private void OpenSettings() => _context.Navigation.GoToSettingsOf(Page);
 
     /// <summary>Asks the scheduler to collect the area's sources now.</summary>
     [RelayCommand]

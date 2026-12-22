@@ -33,6 +33,9 @@ public static class CollectionNames
     /// <summary>Availability checks per site (TTL 30 days).</summary>
     public const string SitesChecks = "sites_checks";
 
+    /// <summary>Daily sales per site (Stripe).</summary>
+    public const string SitesSales = "sites_sales";
+
     /// <summary>Daily health metrics.</summary>
     public const string HealthDaily = "health_daily";
 

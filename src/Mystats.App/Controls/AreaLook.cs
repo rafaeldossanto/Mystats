@@ -18,11 +18,14 @@ public static class AreaLook
         StripTile tile => KeyOf(tile.Page),
         AreaViewModel area => KeyOf(area.Page),
         NavItem nav => KeyOf(nav.Page),
-        AppPage.Finance => "Finance",
-        AppPage.Ai => "Ai",
-        AppPage.Sites => "Sites",
-        AppPage.Health => "Health",
-        AppPage.Settings => "Settings",
+        SettingsSection section => KeyOf(section.Area),
+        AppPage.Finance or SettingsArea.Finance => "Finance",
+        AppPage.Ai or SettingsArea.Ai => "Ai",
+        AppPage.Sites or SettingsArea.Sites => "Sites",
+        AppPage.Health or SettingsArea.Health => "Health",
+        SettingsArea.Training => "Training",
+        SettingsArea.Database => "Database",
+        AppPage.Settings or SettingsArea.General => "Settings",
         AppPage.Overview => "Overview",
         _ => "Neutral",
     };
@@ -36,6 +39,8 @@ public static class AreaLook
         "Sites" => "",     // Globe
         "Health" => "",    // HeartFill
         "Sleep" => "",     // QuietHours (moon)
+        "Training" => "",  // Walk
+        "Database" => "",  // HardDrive
         "Settings" => "",  // Setting
         _ => "",           // Info
     };
@@ -46,7 +51,7 @@ public static class AreaLook
         "Finance" => "FinanceBrush",
         "Ai" => "AiBrush",
         "Sites" => "SitesBrush",
-        "Health" => "HealthBrush",
+        "Health" or "Training" => "HealthBrush",
         "Sleep" => "SleepBrush",
         "Overview" => "AccentBrush",
         _ => "NeutralBrush",
@@ -93,7 +98,7 @@ public sealed class AreaGradientConverter : IValueConverter
     private readonly Dictionary<string, Brush> _cache = new(StringComparer.Ordinal);
 
     /// <summary>How strong the wash is at the corner (alpha, 0 to 255).</summary>
-    public const byte WashAlpha = 0x38;
+    public const byte WashAlpha = 0x26;
 
     /// <inheritdoc />
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

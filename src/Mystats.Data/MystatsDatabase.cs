@@ -128,6 +128,10 @@ public sealed class MystatsDatabase
                 Keys<SiteCheckDocument>().Ascending(d => d.At),
                 new CreateIndexOptions { Name = "at_ttl", ExpireAfter = SitesChecksRetention })).ConfigureAwait(false);
 
+        await CreateAsync<SiteSalesDocument>(CollectionNames.SitesSales, cancellationToken,
+            Unique("site_day", Keys<SiteSalesDocument>().Ascending(d => d.Site).Ascending(d => d.Day)),
+            Plain("day", Keys<SiteSalesDocument>().Ascending(d => d.Day))).ConfigureAwait(false);
+
         await CreateAsync<HealthDailyDocument>(CollectionNames.HealthDaily, cancellationToken,
             Unique("day", Keys<HealthDailyDocument>().Ascending(d => d.Day))).ConfigureAwait(false);
 

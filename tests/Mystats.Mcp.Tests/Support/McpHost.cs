@@ -168,7 +168,11 @@ internal sealed class McpHost : IAsyncDisposable
                 services.RemoveAll<IEnvironmentVariables>();
                 services.AddSingleton<IEnvironmentVariables>(new FakeEnvironment(values));
                 services.RemoveAll<ISettingsStore>();
-                services.AddSingleton<ISettingsStore>(new FakeSettingsStore(new MystatsSettings { DatabaseName = DatabaseName }));
+                services.AddSingleton<ISettingsStore>(new FakeSettingsStore(new MystatsSettings
+                {
+                    DatabaseName = DatabaseName,
+                    Sites = [new SiteSettings { Id = "exemplo", Name = "Exemplo", Url = "https://exemplo.example.com" }],
+                }));
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(Time);
                 services.AddSingleton<IStartupFilter>(new FakePeerStartupFilter());

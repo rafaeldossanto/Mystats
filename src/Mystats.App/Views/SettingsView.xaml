@@ -1,271 +1,536 @@
-<UserControl x:Class="Mystats.App.Views.SettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Mystats.App.Controls">
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="28,0,28,28" MaxWidth="900" HorizontalAlignment="Left">
+<UserControl x:Class="Mystats.App.Views.SettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Mystats.App.Controls"
+             SizeChanged="OnSizeChanged">
+  <UserControl.Resources>
+    <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style x:Key="Help" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="SettingCard" TargetType="Border" BasedOn="{StaticResource Card}">
+      <Setter Property="Padding" Value="18,4" />
+      <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
 
-      <!-- Geral -->
-      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
-        <StackPanel>
-          <TextBlock Text="Geral" Style="{StaticResource SectionTitle}" />
-          <CheckBox IsChecked="{Binding StartWithWindows}" Content="Abrir com o Windows (inicia na bandeja)" Margin="0,0,0,10" />
-          <CheckBox IsChecked="{Binding CloseToTray}" Content="Fechar para a bandeja" Margin="0,0,0,10" />
-          <CheckBox IsChecked="{Binding NotificationsEnabled}" Content="Avisar na bandeja quando surgir um alerta novo (sem valores nem nomes no texto)" Margin="0,0,0,10" />
-          <CheckBox IsChecked="{Binding UpdateCheckEnabled}" Content="Procurar versão nova ao abrir e a cada 24 horas (só pergunta ao GitHub; nada é instalado sem o seu clique)" Margin="0,0,0,10" />
-          <CheckBox IsChecked="{Binding HideValues}" Content="Ocultar valores (dinheiro e saúde), para compartilhar a tela" Margin="0,0,0,10" />
-          <CheckBox IsChecked="{Binding DemoMode}">
-            <TextBlock Text="Modo demonstração (dados fictícios num banco separado; nenhuma fonte roda)" />
-          </CheckBox>
-          <TextBlock Text="O modo demonstração vale depois de Salvar." Style="{StaticResource Caption}" Margin="30,2,0,10" />
-          <CheckBox IsChecked="{Binding RemoteCollection}" Content="Coleta no servidor" />
-          <TextBlock Text="A coleta de finanças, saúde, Strava e sites roda no servidor; este PC coleta só o uso de IA e mostra o status que o servidor gravou." Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="30,2,0,0" />
-        </StackPanel>
-      </Border>
-
-      <!-- Fontes -->
-      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
-        <StackPanel>
-          <TextBlock Text="Fontes de dados" Style="{StaticResource SectionTitle}" />
-          <ItemsControl ItemsSource="{Binding Sources}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Grid Margin="0,0,0,8">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="90" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-                  <CheckBox IsChecked="{Binding Enabled}" Content="{Binding Label}" />
-                  <TextBlock Grid.Column="1" Text="Intervalo (min):" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                  <TextBox Grid.Column="2" Text="{Binding IntervalMinutes, UpdateSourceTrigger=PropertyChanged}" />
-                  <TextBlock Grid.Column="3" Text="vazio = padrão" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-      </Border>
-
-      <!-- Pluggy -->
-      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
-        <StackPanel>
-          <TextBlock Text="Pluggy: Item IDs" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
-          <TextBlock Text="Um por linha. São identificadores das suas conexões no Meu Pluggy, não são segredos." Style="{StaticResource Caption}" Margin="0,0,0,8" />
-          <TextBox Text="{Binding PluggyItemIds, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MinHeight="70" MaxHeight="140"
-                   VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top" />
-        </StackPanel>
-      </Border>
-
-      <!-- Sites -->
-      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
-        <StackPanel>
-          <TextBlock Text="Sites" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
-          <TextBlock Text="Id (letras minúsculas, números, - e _), nome, URL, zona da Cloudflare (sites com proxy) e tag do Web Analytics (sites sem proxy)."
-                     Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
-          <ItemsControl ItemsSource="{Binding Sites}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Border Background="{StaticResource Surface1Brush}" CornerRadius="14" Padding="14" Margin="0,0,0,10">
-                  <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                      <RowDefinition /><RowDefinition /><RowDefinition />
-                    </Grid.RowDefinitions>
-                    <StackPanel Margin="0,0,8,8">
-                      <TextBlock Text="Id" Style="{StaticResource Caption}" />
-                      <TextBox Text="{Binding Id, UpdateSourceTrigger=PropertyChanged}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Margin="0,0,8,8">
-                      <TextBlock Text="Nome" Style="{StaticResource Caption}" />
-                      <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
-                    </StackPanel>
-                    <Button Grid.Column="2" Content="Remover" VerticalAlignment="Bottom" Margin="0,0,0,8"
-                            Command="{Binding DataContext.RemoveSiteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                            CommandParameter="{Binding}" />
-                    <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,0,0,8">
-                      <TextBlock Text="URL" Style="{StaticResource Caption}" />
-                      <TextBox Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" />
-                    </StackPanel>
-                    <StackPanel Grid.Row="2" Margin="0,0,8,0">
-                      <TextBlock Text="Zona da Cloudflare (opcional)" Style="{StaticResource Caption}" />
-                      <TextBox Text="{Binding ZoneId, UpdateSourceTrigger=PropertyChanged}" />
-                    </StackPanel>
-                    <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,0,8,0">
-                      <TextBlock Text="Tag do Web Analytics (opcional)" Style="{StaticResource Caption}" />
-                      <TextBox Text="{Binding WebAnalyticsTag, UpdateSourceTrigger=PropertyChanged}" />
-                    </StackPanel>
-                  </Grid>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <Button Content="Adicionar site" Command="{Binding AddSiteCommand}" HorizontalAlignment="Left" />
-        </StackPanel>
-      </Border>
-
-      <!-- Saúde (login do Google) -->
-      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
-        <StackPanel>
-          <TextBlock Text="Saúde (Google)" Style="{StaticResource SectionTitle}" />
-          <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10"
-                     Text="Salve antes o Client ID (e o Client Secret) do Google em Segredos, mais abaixo. O login abre o navegador do Windows e pede só permissões de leitura (atividade, sinais vitais e sono). O app guarda no cofre apenas a permissão de acesso contínuo." />
-          <StackPanel Orientation="Horizontal">
-            <Button Content="Entrar com Google" Style="{StaticResource AccentButton}" Command="{Binding SignInGoogleCommand}" />
-            <Button Content="Sair" Margin="8,0,0,0" Command="{Binding SignOutGoogleCommand}" />
-            <TextBlock VerticalAlignment="Center" Margin="12,0,0,0">
-              <TextBlock.Style>
-                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                  <Setter Property="Text" Value="não conectado" />
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding HealthSignedIn}" Value="True">
-                      <Setter Property="Text" Value="conectado (cofre)" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </TextBlock.Style>
-            </TextBlock>
-          </StackPanel>
-          <!-- The result of the login, with a spinner while it runs and a green check once the first fetch is done. -->
-          <Grid Margin="0,8,0,0" Visibility="{Binding HealthMessage, Converter={StaticResource TextVisible}}">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <c:StatusMark Mark="{Binding HealthMark}" Margin="0,0,8,0" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding HealthMessage}" TextWrapping="Wrap" Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock.Style>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding HealthMessageIsError}" Value="True">
-                      <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </TextBlock.Style>
-            </TextBlock>
-          </Grid>
-          <StackPanel Margin="0,12,0,0">
-            <TextBlock Text="Porta fixa do login (opcional)" Style="{StaticResource Caption}" />
-            <TextBox Text="{Binding HealthLoopbackPort, UpdateSourceTrigger=PropertyChanged}" MaxWidth="160" HorizontalAlignment="Left" />
-            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0"
-                       Text="Deixe vazia com um cliente do tipo App para computador. Só um cliente do tipo Servidor web precisa dela: cadastre http://127.0.0.1:PORTA/ nos redirecionamentos autorizados e salve a configuração antes de entrar." />
-          </StackPanel>
-          <StackPanel Margin="0,12,0,0">
-            <TextBlock Text="Meta de sono (horas por noite)" Style="{StaticResource Caption}" />
-            <TextBox Text="{Binding SleepGoalHours, UpdateSourceTrigger=PropertyChanged}" MaxWidth="160" HorizontalAlignment="Left"
-                     AutomationProperties.Name="Meta de sono em horas" />
-            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0"
-                       Text="Usada no débito de sono da aba Saúde: a soma do que faltou para a meta em cada uma das últimas 7 noites." />
-          </StackPanel>
-        </StackPanel>
-      </Border>
-
-      <!-- Treinos (login do Strava) -->
-      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
-        <StackPanel>
-          <TextBlock Text="Treinos (Strava)" Style="{StaticResource SectionTitle}" />
-          <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10"
-                     Text="Crie um app em strava.com/settings/api (domínio de retorno: localhost), salve o Client ID e o Client Secret do Strava em Segredos, mais abaixo, e entre. O app pede só leitura (perfil, equipamentos e atividades, inclusive as privadas) e guarda no cofre apenas a permissão de acesso contínuo. Os treinos aparecem na aba Saúde." />
-          <StackPanel Orientation="Horizontal">
-            <Button Content="Entrar com Strava" Style="{StaticResource AccentButton}" Command="{Binding SignInStravaCommand}" />
-            <Button Content="Sair" Margin="8,0,0,0" Command="{Binding SignOutStravaCommand}" />
-            <TextBlock VerticalAlignment="Center" Margin="12,0,0,0">
-              <TextBlock.Style>
-                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                  <Setter Property="Text" Value="não conectado" />
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding StravaSignedIn}" Value="True">
-                      <Setter Property="Text" Value="conectado (cofre)" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </TextBlock.Style>
-            </TextBlock>
-          </StackPanel>
-          <!-- The result of the login, with a spinner while it runs and a green check once the first fetch is done. -->
-          <Grid Margin="0,8,0,0" Visibility="{Binding StravaMessage, Converter={StaticResource TextVisible}}">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <c:StatusMark Mark="{Binding StravaMark}" Margin="0,0,8,0" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding StravaMessage}" TextWrapping="Wrap" Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock.Style>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding StravaMessageIsError}" Value="True">
-                      <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </TextBlock.Style>
-            </TextBlock>
-          </Grid>
-        </StackPanel>
-      </Border>
-
-      <!-- Salvar -->
-      <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
-        <Button Content="Salvar configurações" Style="{StaticResource AccentButton}" Command="{Binding SaveCommand}" />
-        <Button Content="Descartar alterações" Style="{StaticResource GhostButton}" Command="{Binding LoadCommand}" Margin="8,0,0,0" />
-        <TextBlock Text="{Binding Message}" VerticalAlignment="Center" Margin="16,0,0,0" TextWrapping="Wrap" MaxWidth="520">
-          <TextBlock.Style>
-            <Style TargetType="TextBlock">
-              <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding MessageIsError}" Value="True">
-                  <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </TextBlock.Style>
-        </TextBlock>
-      </StackPanel>
-
-      <!-- Segredos -->
-      <Border Style="{StaticResource Card}">
-        <StackPanel>
-          <TextBlock Text="Segredos (cofre do Windows)" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
-          <TextBlock Text="Os valores vão para o Gerenciador de Credenciais e nunca voltam para esta tela. Cada segredo salva e remove por conta própria."
-                     Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,12" />
-          <ItemsControl ItemsSource="{Binding Secrets}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Border Background="{StaticResource Surface1Brush}" CornerRadius="14" Padding="14" Margin="0,0,0,10">
-                  <StackPanel>
-                    <Grid>
-                      <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding StatusText}" HorizontalAlignment="Right" Style="{StaticResource Caption}" />
-                    </Grid>
-                    <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0"
-                               Visibility="{Binding EnvironmentVariable, Converter={StaticResource NotNullVisible}}">
-                      <Run Text="Variável de ambiente alternativa:" />
-                      <Run Text="{Binding EnvironmentVariable, Mode=OneWay}" />
-                    </TextBlock>
-                    <Grid Margin="0,8,0,0">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                      </Grid.ColumnDefinitions>
-                      <PasswordBox c:PasswordBoxAssist.BoundPassword="{Binding NewValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                      <Button Grid.Column="1" Content="Salvar" Margin="8,0,0,0" Style="{StaticResource AccentButton}" Command="{Binding SaveCommand}" />
-                      <Button Grid.Column="2" Content="Remover" Margin="8,0,0,0" Command="{Binding RemoveCommand}" />
-                    </Grid>
-                    <TextBlock Text="{Binding Message}" Style="{StaticResource Caption}" Margin="0,6,0,0"
-                               Visibility="{Binding Message, Converter={StaticResource TextVisible}}" />
+    <!-- A card with something to set up once: its title, what to do and, on the right, whether it is done (Tag). -->
+    <Style x:Key="StepCard" TargetType="HeaderedContentControl">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="HeaderedContentControl">
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,2">
+                  <StackPanel x:Name="Done" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+                    <Path Data="M 0,4 L 3,7 L 9,0" Stroke="{StaticResource SuccessBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" />
+                    <TextBlock Text="pronto" Style="{StaticResource Caption}" Foreground="{StaticResource SuccessBrush}" Margin="6,0,0,0" />
                   </StackPanel>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+                  <TextBlock x:Name="Pending" DockPanel.Dock="Right" Text="falta fazer" Style="{StaticResource Caption}" Foreground="{StaticResource WarnBrush}" />
+                  <TextBlock Text="{TemplateBinding Header}" FontWeight="SemiBold" FontSize="14" />
+                </DockPanel>
+                <ContentPresenter />
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                <Setter TargetName="Done" Property="Visibility" Value="Visible" />
+                <Setter TargetName="Pending" Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- A source: whether it runs and how often. -->
+    <DataTemplate x:Key="SourceTemplate">
+      <StackPanel>
+        <CheckBox Style="{StaticResource SwitchRow}" BorderThickness="0" IsChecked="{Binding Enabled}" Content="{Binding Label}" Tag="{Binding Help}" />
+        <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Atualizar a cada" IsEnabled="{Binding Enabled}">
+          <ComboBox ItemsSource="{Binding Intervals}" SelectedItem="{Binding Interval}" DisplayMemberPath="Text" AutomationProperties.Name="Atualizar a cada" />
+        </HeaderedContentControl>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- A secret: whether it is configured, never its value. -->
+    <DataTemplate x:Key="SecretTemplate">
+      <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,10">
+        <StackPanel>
+          <Grid MinHeight="34">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" SharedSizeGroup="SecretLabel" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,20,0" />
+
+            <DockPanel Grid.Column="1" Visibility="{Binding IsEditing, Converter={StaticResource NotBoolVisible}}">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                          Visibility="{Binding IsConfirmingRemoval, Converter={StaticResource NotBoolVisible}}">
+                <Button Content="Trocar" Command="{Binding EditCommand}" />
+                <Button Content="Remover" Style="{StaticResource GhostButton}" Command="{Binding AskRemovalCommand}"
+                        Visibility="{Binding CanRemove, Converter={StaticResource BoolVisible}}" />
+              </StackPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                          Visibility="{Binding IsConfirmingRemoval, Converter={StaticResource BoolVisible}}">
+                <Button Content="Apagar" Foreground="{StaticResource BadBrush}" Command="{Binding RemoveCommand}" />
+                <Button Content="Manter" Style="{StaticResource GhostButton}" Command="{Binding CancelCommand}" />
+              </StackPanel>
+              <TextBlock x:Name="Status" Text="{Binding StatusText}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+
+            <Grid Grid.Column="1" Visibility="{Binding IsEditing, Converter={StaticResource BoolVisible}}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <PasswordBox c:PasswordBoxAssist.BoundPassword="{Binding NewValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           AutomationProperties.Name="{Binding Label}" IsVisibleChanged="OnSecretBoxShown">
+                <PasswordBox.InputBindings>
+                  <KeyBinding Key="Enter" Command="{Binding SaveCommand}" />
+                </PasswordBox.InputBindings>
+              </PasswordBox>
+              <Button Grid.Column="1" Content="Salvar" Margin="8,0,0,0" Style="{StaticResource AccentButton}" Command="{Binding SaveCommand}" />
+              <Button Grid.Column="2" Content="Cancelar" Style="{StaticResource GhostButton}" Command="{Binding CancelCommand}"
+                      Visibility="{Binding IsConfigured, Converter={StaticResource BoolVisible}}" />
+            </Grid>
+          </Grid>
+          <TextBlock Text="{Binding Message}" Style="{StaticResource Help}" Foreground="{StaticResource BadBrush}" Margin="0,6,0,0"
+                     Visibility="{Binding Message, Converter={StaticResource TextVisible}}" />
+          <TextBlock Text="{Binding Progress}" Style="{StaticResource Help}" Margin="0,6,0,0"
+                     Visibility="{Binding Progress, Converter={StaticResource TextVisible}}" />
         </StackPanel>
       </Border>
-    </StackPanel>
-  </ScrollViewer>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsConfirmingRemoval}" Value="True">
+          <Setter TargetName="Status" Property="Text" Value="Apagar do cofre deste PC?" />
+          <Setter TargetName="Status" Property="Foreground" Value="{StaticResource TextBrush}" />
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+    <Style x:Key="SecretList" TargetType="ItemsControl">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Grid.IsSharedSizeScope" Value="True" />
+      <Setter Property="ItemTemplate" Value="{StaticResource SecretTemplate}" />
+      <Setter Property="Margin" Value="0,10,0,-8" />
+    </Style>
+
+    <!-- What a login is doing or how it ended. -->
+    <Style x:Key="LoginMessage" TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
+    </Style>
+
+    <!-- The form of a site. -->
+    <DataTemplate x:Key="SiteFormTemplate">
+      <StackPanel Margin="10,2,10,14">
+        <TextBlock Text="{Binding Error}" Style="{StaticResource Help}" Foreground="{StaticResource BadBrush}" Margin="0,0,0,10"
+                   Visibility="{Binding Error, Converter={StaticResource TextVisible}}" />
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="3*" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="Nome" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Nome do site" Loaded="OnSiteFormLoaded" />
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="Endereço, como exemplo.com.br" Style="{StaticResource FieldLabel}" TextTrimming="CharacterEllipsis" />
+            <TextBox Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Endereço do site" />
+          </StackPanel>
+        </Grid>
+
+        <ToggleButton Style="{StaticResource Disclosure}" IsChecked="{Binding ShowsVisits}" Content="Visitas pela Cloudflare (opcional)" Margin="0,8,0,0" />
+        <StackPanel Margin="0,2,0,0" Visibility="{Binding ShowsVisits, Converter={StaticResource BoolVisible}}">
+          <TextBlock Style="{StaticResource Help}" Margin="0,0,0,8"
+                     Text="As visitas vêm do Web Analytics da Cloudflare: preencha os dois campos. Copie do painel da Cloudflare, não são segredos." />
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="12" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <TextBlock Text="Site tag" Style="{StaticResource FieldLabel}" />
+              <TextBox Text="{Binding WebAnalyticsTag, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Site tag do Web Analytics" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <TextBlock Text="ID da conta (Account ID)" Style="{StaticResource FieldLabel}" />
+              <TextBox Text="{Binding AccountId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="ID da conta da Cloudflare" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Text="Zone ID" Style="{StaticResource FieldLabel}" Margin="0,10,0,4" />
+          <TextBox Text="{Binding ZoneId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Zone ID da Cloudflare" />
+          <TextBlock Style="{StaticResource Help}" Margin="0,4,0,0"
+                     Text="Só para site que passa pela Cloudflare (nuvem laranja). Guarda também acessos, visitantes únicos e tráfego." />
+        </StackPanel>
+
+        <ToggleButton Style="{StaticResource Disclosure}" IsChecked="{Binding ShowsSales}" Content="Vendas pela Stripe (opcional)" Margin="0,8,0,0" />
+        <StackPanel Margin="0,2,0,0" Visibility="{Binding ShowsSales, Converter={StaticResource BoolVisible}}">
+          <TextBlock Style="{StaticResource Help}" Margin="0,0,0,8"
+                     Text="Na conta da Stripe deste site, crie uma chave restrita só com leitura do saldo (Balance). Ela mostra as vendas e não movimenta dinheiro. A página Sites passa a ter as vendas depois da primeira." />
+          <ContentControl Content="{Binding StripeKey}" ContentTemplate="{StaticResource SecretTemplate}" Focusable="False"
+                          Visibility="{Binding IsNew, Converter={StaticResource NotBoolVisible}}" />
+          <TextBlock Text="Salve o site primeiro. Depois abra ele de novo e cole a chave aqui." Style="{StaticResource Help}" Foreground="{StaticResource TextBrush}"
+                     Visibility="{Binding IsNew, Converter={StaticResource BoolVisible}}" />
+        </StackPanel>
+
+        <Grid Margin="0,12,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Visibility="{Binding IsNew, Converter={StaticResource BoolVisible}}" MaxWidth="300" HorizontalAlignment="Left">
+            <TextBlock Text="Identificador" Style="{StaticResource FieldLabel}" />
+            <TextBox Text="{Binding Id, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Identificador do site" />
+            <TextBlock Text="Vem do nome. Liga o site ao histórico e não muda depois de salvo." Style="{StaticResource Help}" Margin="0,4,0,0" />
+          </StackPanel>
+          <TextBlock Style="{StaticResource Help}" VerticalAlignment="Center" Margin="0,0,16,0" Visibility="{Binding IsNew, Converter={StaticResource NotBoolVisible}}">
+            <Run Text="Identificador no histórico:" />
+            <Run Text="{Binding Id, Mode=OneWay}" Foreground="{StaticResource TextBrush}" />
+          </TextBlock>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+            <Button Content="Remover site" Style="{StaticResource GhostButton}"
+                    Command="{Binding DataContext.RemoveSiteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+            <Button Content="Fechar" Margin="4,0,0,0"
+                    Command="{Binding DataContext.EditSiteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- A site: a line with the essential, and its form when it is open. -->
+    <DataTemplate x:Key="SiteTemplate">
+      <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Visibility="{Binding IsShown, Converter={StaticResource BoolVisible}}">
+        <StackPanel>
+          <Button Style="{StaticResource RowButton}" Margin="0,3"
+                  Command="{Binding DataContext.EditSiteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                  AutomationProperties.Name="{Binding Heading}">
+            <Grid Margin="10,8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="3*" />
+                <ColumnDefinition Width="120" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+              <TextBlock Grid.Column="1" Text="{Binding Address}" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+              <TextBlock x:Name="Visits" Grid.Column="2" Text="{Binding VisitsText}" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+              <Path x:Name="Mark" Grid.Column="3" Data="M 0,0 L 4,4 L 8,0" Stroke="{StaticResource MutedBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round"
+                    StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="14,0,2,0" RenderTransformOrigin="0.5,0.5" />
+            </Grid>
+          </Button>
+          <ContentControl x:Name="Form" Content="{Binding}" Focusable="False" />
+        </StackPanel>
+      </Border>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding VisitsTone}" Value="Warning">
+          <Setter TargetName="Visits" Property="Foreground" Value="{StaticResource WarnBrush}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsEditing}" Value="True">
+          <Setter TargetName="Form" Property="ContentTemplate" Value="{StaticResource SiteFormTemplate}" />
+          <Setter TargetName="Mark" Property="RenderTransform">
+            <Setter.Value>
+              <RotateTransform Angle="180" />
+            </Setter.Value>
+          </Setter>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsEditing}" Value="False">
+          <Setter TargetName="Form" Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Grid Margin="24,0,0,0">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- The menu: each section and how it stands. -->
+    <ListBox x:Name="Menu" ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection}" ItemContainerStyle="{StaticResource SectionItem}"
+             Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,20,16" SelectionChanged="OnSectionChanged"
+             AutomationProperties.Name="Seções das configurações" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding Converter={StaticResource AreaGlyph}}" Style="{StaticResource Icon}" Width="20"
+                       Foreground="{Binding Converter={StaticResource AreaAccent}}" TextAlignment="Center" ToolTip="{Binding Title}" />
+            <StackPanel x:Name="Words" Width="136" Margin="12,0,0,0">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+              <TextBlock Text="{Binding State}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis"
+                         Foreground="{Binding StateTone, Converter={StaticResource ToneBrush}}" x:Name="State" />
+            </StackPanel>
+          </StackPanel>
+          <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding StateTone}" Value="Neutral">
+              <Setter TargetName="State" Property="Foreground" Value="{StaticResource MutedBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True">
+              <Setter TargetName="Words" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+          </DataTemplate.Triggers>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <ScrollViewer x:Name="Scroll" Style="{StaticResource OverlayScroll}">
+        <Grid Margin="0,0,24,16">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MaxWidth="760" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="{Binding SelectedSection.Title}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,1" />
+            <TextBlock Text="{Binding SelectedSection.Summary}" Style="{StaticResource Help}" Margin="0,0,0,12" />
+            <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,12" Visibility="{Binding Notice, Converter={StaticResource TextVisible}}">
+              <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" Foreground="{StaticResource WarnBrush}" />
+            </Border>
+
+            <!-- Geral -->
+            <StackPanel Visibility="{Binding SelectedSection.Area, Converter={StaticResource EnumVisible}, ConverterParameter=General}">
+              <Border Style="{StaticResource SettingCard}">
+                <StackPanel>
+                  <CheckBox Style="{StaticResource SwitchRow}" BorderThickness="0" IsChecked="{Binding StartWithWindows}" Content="Abrir com o Windows"
+                            Tag="Inicia escondido, na bandeja ao lado do relógio." />
+                  <CheckBox Style="{StaticResource SwitchRow}" IsChecked="{Binding CloseToTray}" Content="Continuar na bandeja ao fechar"
+                            Tag="O X esconde a janela, e o app continua buscando os dados." />
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource SettingCard}">
+                <StackPanel>
+                  <CheckBox Style="{StaticResource SwitchRow}" BorderThickness="0" IsChecked="{Binding NotificationsEnabled}" Content="Avisar quando surgir um alerta"
+                            Tag="Uma notificação do Windows, sem nomes nem valores no texto." />
+                  <CheckBox Style="{StaticResource SwitchRow}" IsChecked="{Binding UpdateCheckEnabled}" Content="Procurar versão nova"
+                            Tag="Pergunta ao GitHub ao abrir e a cada 24 horas. Nada é instalado sem o seu clique." />
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource SettingCard}">
+                <StackPanel>
+                  <CheckBox Style="{StaticResource SwitchRow}" BorderThickness="0" IsChecked="{Binding HideValues}" Content="Ocultar valores"
+                            Tag="Esconde dinheiro e saúde, para mostrar a tela a alguém. É o mesmo botão do olho." />
+                  <CheckBox Style="{StaticResource SwitchRow}" IsChecked="{Binding DemoMode}" Content="Modo demonstração"
+                            Tag="Mostra dados fictícios, de um banco separado. Seus dados ficam guardados e nenhuma fonte roda." />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- Finanças -->
+            <StackPanel Visibility="{Binding SelectedSection.Area, Converter={StaticResource EnumVisible}, ConverterParameter=Finance}">
+              <Border Style="{StaticResource SettingCard}">
+                <ContentControl Content="{Binding FinanceSource}" ContentTemplate="{StaticResource SourceTemplate}" Focusable="False" />
+              </Border>
+              <HeaderedContentControl Style="{StaticResource StepCard}" Header="Credencial da Pluggy" Tag="{Binding PluggyReady}">
+                <StackPanel>
+                  <TextBlock Text="Copie os dois da sua aplicação no painel da Pluggy." Style="{StaticResource Help}" />
+                  <ItemsControl Style="{StaticResource SecretList}" ItemsSource="{Binding PluggySecrets}" />
+                </StackPanel>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource StepCard}" Header="Conexões com os bancos" Tag="{Binding HasConnections}">
+                <StackPanel>
+                  <TextBlock Text="Cole os Item IDs das suas conexões no Meu Pluggy, um por linha. Não são segredos." Style="{StaticResource Help}" Margin="0,0,0,10" />
+                  <TextBox Text="{Binding PluggyItemIds, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MinHeight="74" MaxHeight="150"
+                           VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top" AutomationProperties.Name="Item IDs da Pluggy" />
+                </StackPanel>
+              </HeaderedContentControl>
+            </StackPanel>
+
+            <!-- IA -->
+            <StackPanel Visibility="{Binding SelectedSection.Area, Converter={StaticResource EnumVisible}, ConverterParameter=Ai}">
+              <Border Style="{StaticResource SettingCard}">
+                <ContentControl Content="{Binding AiSource}" ContentTemplate="{StaticResource SourceTemplate}" Focusable="False" />
+              </Border>
+            </StackPanel>
+
+            <!-- Sites -->
+            <StackPanel Visibility="{Binding SelectedSection.Area, Converter={StaticResource EnumVisible}, ConverterParameter=Sites}">
+              <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="8,14,8,6">
+                <StackPanel>
+                  <DockPanel Margin="10,0,10,12">
+                    <Button DockPanel.Dock="Right" Content="Adicionar site" Style="{StaticResource AccentButton}" Command="{Binding AddSiteCommand}" />
+                    <Grid DockPanel.Dock="Right" Width="180" Margin="12,0,8,0" Visibility="{Binding ShowsSiteSearch, Converter={StaticResource BoolVisible}}">
+                      <TextBox Text="{Binding SiteSearch, UpdateSourceTrigger=PropertyChanged}" Padding="30,7,10,7" AutomationProperties.Name="Buscar nos sites cadastrados" />
+                      <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                                 VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False" />
+                    </Grid>
+                    <TextBlock Text="Seus sites" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <ItemsControl ItemsSource="{Binding Sites}" ItemTemplate="{StaticResource SiteTemplate}" Focusable="False" />
+                  <TextBlock Text="Nenhum site ainda. Adicione o primeiro com o nome e o endereço." Style="{StaticResource Help}" Margin="10,0,10,10"
+                             Visibility="{Binding HasNoSites, Converter={StaticResource BoolVisible}}" />
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource SettingCard}">
+                <ContentControl Content="{Binding UptimeSource}" ContentTemplate="{StaticResource SourceTemplate}" Focusable="False" />
+              </Border>
+              <Border Style="{StaticResource SettingCard}">
+                <StackPanel>
+                  <ContentControl Content="{Binding VisitsSource}" ContentTemplate="{StaticResource SourceTemplate}" Focusable="False" />
+                  <ItemsControl Style="{StaticResource SecretList}" Margin="0" ItemsSource="{Binding CloudflareSecrets}" />
+                  <TextBlock Style="{StaticResource Help}" Margin="0,0,0,12"
+                             Text="Crie na Cloudflare um token só de leitura, com Zone Analytics e Account Analytics. Ele vale para todos os sites." />
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource SettingCard}" Visibility="{Binding SellsSomething, Converter={StaticResource BoolVisible}}">
+                <ContentControl Content="{Binding SalesSource}" ContentTemplate="{StaticResource SourceTemplate}" Focusable="False" />
+              </Border>
+            </StackPanel>
+
+            <!-- Saúde -->
+            <StackPanel Visibility="{Binding SelectedSection.Area, Converter={StaticResource EnumVisible}, ConverterParameter=Health}">
+              <Border Style="{StaticResource SettingCard}">
+                <StackPanel>
+                  <ContentControl Content="{Binding HealthSource}" ContentTemplate="{StaticResource SourceTemplate}" Focusable="False" />
+                  <HeaderedContentControl Style="{StaticResource SettingRow}" Header="Meta de sono por noite" Tag="O débito de sono soma o que faltou para ela nas últimas 7 noites.">
+                    <ComboBox ItemsSource="{Binding SleepGoals}" SelectedItem="{Binding SleepGoal}" DisplayMemberPath="Text" AutomationProperties.Name="Meta de sono por noite" />
+                  </HeaderedContentControl>
+                </StackPanel>
+              </Border>
+              <HeaderedContentControl Style="{StaticResource StepCard}" Header="Credencial do Google" Tag="{Binding GoogleReady}">
+                <StackPanel>
+                  <TextBlock Text="Copie os dois do cliente OAuth que você criou no Google Cloud, do tipo App para computador." Style="{StaticResource Help}" />
+                  <ItemsControl Style="{StaticResource SecretList}" ItemsSource="{Binding GoogleSecrets}" />
+                </StackPanel>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource StepCard}" Header="Sua conta do Google" Tag="{Binding HealthSignedIn}">
+                <StackPanel>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Entrar com Google" Style="{StaticResource AccentButton}" Command="{Binding SignInGoogleCommand}" VerticalAlignment="Center"
+                            Visibility="{Binding HealthSignedIn, Converter={StaticResource NotBoolVisible}}" />
+                    <Button DockPanel.Dock="Right" Content="Sair" Command="{Binding SignOutGoogleCommand}" VerticalAlignment="Center"
+                            Visibility="{Binding HealthSignedIn, Converter={StaticResource BoolVisible}}" />
+                    <TextBlock Style="{StaticResource Help}" VerticalAlignment="Center" Margin="0,0,20,0"
+                               Text="O login abre no navegador e pede só leitura. Deixe marcadas todas as permissões." />
+                  </DockPanel>
+                  <Grid Margin="0,10,0,0" Visibility="{Binding HealthMessage, Converter={StaticResource TextVisible}}">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <c:StatusMark Mark="{Binding HealthMark}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding HealthMessage}">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource LoginMessage}">
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding HealthMessageIsError}" Value="True">
+                              <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                  </Grid>
+                </StackPanel>
+              </HeaderedContentControl>
+              <ToggleButton x:Name="PortOptions" Style="{StaticResource Disclosure}" Content="Opções avançadas do login" />
+              <StackPanel Margin="0,4,0,12" Visibility="{Binding IsChecked, ElementName=PortOptions, Converter={StaticResource BoolVisible}}">
+                <TextBlock Text="Porta fixa do login" Style="{StaticResource FieldLabel}" />
+                <TextBox Text="{Binding HealthLoopbackPort, UpdateSourceTrigger=PropertyChanged}" Width="160" HorizontalAlignment="Left" AutomationProperties.Name="Porta fixa do login" />
+                <TextBlock Style="{StaticResource Help}" Margin="0,4,0,0"
+                           Text="Deixe vazia. Só um cliente do tipo Aplicativo da Web precisa dela: cadastre http://127.0.0.1:PORTA/ nos redirecionamentos do Google e salve aqui antes de entrar." />
+              </StackPanel>
+            </StackPanel>
+
+            <!-- Treinos -->
+            <StackPanel Visibility="{Binding SelectedSection.Area, Converter={StaticResource EnumVisible}, ConverterParameter=Training}">
+              <Border Style="{StaticResource SettingCard}">
+                <ContentControl Content="{Binding StravaSource}" ContentTemplate="{StaticResource SourceTemplate}" Focusable="False" />
+              </Border>
+              <HeaderedContentControl Style="{StaticResource StepCard}" Header="Credencial do Strava" Tag="{Binding StravaReady}">
+                <StackPanel>
+                  <TextBlock Text="Crie um app em strava.com/settings/api, com o domínio de retorno localhost, e copie os dois de lá." Style="{StaticResource Help}" />
+                  <ItemsControl Style="{StaticResource SecretList}" ItemsSource="{Binding StravaSecrets}" />
+                </StackPanel>
+              </HeaderedContentControl>
+              <HeaderedContentControl Style="{StaticResource StepCard}" Header="Sua conta do Strava" Tag="{Binding StravaSignedIn}">
+                <StackPanel>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Entrar com Strava" Style="{StaticResource AccentButton}" Command="{Binding SignInStravaCommand}" VerticalAlignment="Center"
+                            Visibility="{Binding StravaSignedIn, Converter={StaticResource NotBoolVisible}}" />
+                    <Button DockPanel.Dock="Right" Content="Sair" Command="{Binding SignOutStravaCommand}" VerticalAlignment="Center"
+                            Visibility="{Binding StravaSignedIn, Converter={StaticResource BoolVisible}}" />
+                    <TextBlock Style="{StaticResource Help}" VerticalAlignment="Center" Margin="0,0,20,0"
+                               Text="O login abre no navegador e pede só leitura. Deixe marcada a opção de ver suas atividades." />
+                  </DockPanel>
+                  <Grid Margin="0,10,0,0" Visibility="{Binding StravaMessage, Converter={StaticResource TextVisible}}">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <c:StatusMark Mark="{Binding StravaMark}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding StravaMessage}">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource LoginMessage}">
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding StravaMessageIsError}" Value="True">
+                              <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                  </Grid>
+                </StackPanel>
+              </HeaderedContentControl>
+            </StackPanel>
+
+            <!-- Banco de dados -->
+            <StackPanel Visibility="{Binding SelectedSection.Area, Converter={StaticResource EnumVisible}, ConverterParameter=Database}">
+              <HeaderedContentControl Style="{StaticResource StepCard}" Header="Conexão com o MongoDB" Tag="{Binding DatabaseReady}">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource Help}"
+                             Text="Começa com mongodb:// e leva o usuário e a senha, por isso fica no cofre do Windows. Ao salvar, o app reconecta." />
+                  <ItemsControl Style="{StaticResource SecretList}" ItemsSource="{Binding DatabaseSecrets}" />
+                </StackPanel>
+              </HeaderedContentControl>
+              <Border Style="{StaticResource SettingCard}">
+                <CheckBox Style="{StaticResource SwitchRow}" BorderThickness="0" IsChecked="{Binding RemoteCollection}" Content="Coleta no servidor"
+                          Tag="O servidor busca finanças, saúde, treinos e sites. Este PC busca só o uso de IA e mostra o que o servidor gravou." />
+              </Border>
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+      </ScrollViewer>
+
+      <!-- What was typed and not saved; it stays on screen in every section. -->
+      <Grid Grid.Row="1" Margin="0,0,24,16" Visibility="{Binding ShowsSaveBar, Converter={StaticResource BoolVisible}}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MaxWidth="760" />
+        </Grid.ColumnDefinitions>
+        <Border Background="{StaticResource TipBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16,9,10,9">
+          <DockPanel MinHeight="34">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding HasChanges, Converter={StaticResource BoolVisible}}">
+              <Button Content="Descartar" Style="{StaticResource GhostButton}" Command="{Binding DiscardCommand}" />
+              <Button Content="Salvar" Style="{StaticResource AccentButton}" Command="{Binding SaveCommand}" Margin="4,0,0,0" />
+            </StackPanel>
+            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0" AutomationProperties.LiveSetting="Polite">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Text" Value="{Binding Message}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Message}" Value="">
+                      <Setter Property="Text" Value="Você tem alterações não salvas." />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding MessageIsError}" Value="True">
+                      <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
 </UserControl>

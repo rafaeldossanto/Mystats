@@ -1,179 +1,29 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Mystats.App.Formatting;
 using Mystats.App.Infrastructure;
 using Mystats.Core.Collection;
 using Mystats.Core.Config;
 using Mystats.Sources.Health.Auth;
 using Mystats.Sources.Health.Strava;
+using Mystats.Sources.Sites.Sales;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace Mystats.App.ViewModels;
 
-/// <summary>One source's switches in the Settings form.</summary>
-public sealed partial class SourceSettingRow : ObservableObject
-{
-    /// <summary>Creates the row.</summary>
-    public SourceSettingRow(string id, string label)
-    {
-        Id = id;
-        Label = label;
-    }
-
-    /// <summary>One of <see cref="SourceIds"/>.</summary>
-    public string Id { get; }
-
-    /// <summary>The display name.</summary>
-    public string Label { get; }
-
-    /// <summary>Whether the source runs.</summary>
-    [ObservableProperty]
-    private bool _enabled = true;
-
-    /// <summary>The interval in minutes as typed; empty means the default.</summary>
-    [ObservableProperty]
-    private string _intervalMinutes = string.Empty;
-}
-
-/// <summary>One site in the Settings form.</summary>
-public sealed partial class SiteRow : ObservableObject
-{
-    /// <summary>Stable id used in the database.</summary>
-    [ObservableProperty]
-    private string _id = string.Empty;
-
-    /// <summary>Display name.</summary>
-    [ObservableProperty]
-    private string _name = string.Empty;
-
-    /// <summary>Public URL.</summary>
-    [ObservableProperty]
-    private string _url = string.Empty;
-
-    /// <summary>Cloudflare zone id (optional).</summary>
-    [ObservableProperty]
-    private string _zoneId = string.Empty;
-
-    /// <summary>Cloudflare Web Analytics site tag (optional).</summary>
-    [ObservableProperty]
-    private string _webAnalyticsTag = string.Empty;
-}
-
 /// <summary>
-/// A secret in the Settings form. It shows only whether the secret is configured and where from; the value never
-/// comes back from the store, and what the user types is cleared as soon as it is saved.
+/// The Settings page: a menu of sections and the section being shown. A switch or a choice from a list applies at once; what
+/// is typed (the sites, the Item IDs, the login port) waits for "Salvar", and <see cref="HasChanges"/> shows the bar that
+/// offers it. Secrets are saved one by one, straight to the vault.
 /// </summary>
-public sealed partial class SecretFieldViewModel : ObservableObject
-{
-    private readonly ISecretStore _secrets;
-    private readonly Action<SecretKey> _changed;
-
-    /// <summary>Creates the field.</summary>
-    public SecretFieldViewModel(SecretKey key, string label, ISecretStore secrets, Action<SecretKey> changed)
-    {
-        Key = key;
-        Label = label;
-        _secrets = secrets;
-        _changed = changed;
-        EnvironmentVariable = SecretCatalog.EnvironmentVariable(key);
-        Refresh();
-    }
-
-    /// <summary>Which secret.</summary>
-    public SecretKey Key { get; }
-
-    /// <summary>The display name.</summary>
-    public string Label { get; }
-
-    /// <summary>The environment variable that can supply the secret, if any.</summary>
-    public string? EnvironmentVariable { get; }
-
-    /// <summary>"configurado (cofre)", "configurado (variável de ambiente)" or "não configurado".</summary>
-    [ObservableProperty]
-    private string _statusText = string.Empty;
-
-    /// <summary>Whether the secret is stored in the vault (so "Remover" applies).</summary>
-    [ObservableProperty]
-    private bool _canRemove;
-
-    /// <summary>What the user typed. Cleared on save; never filled from the store.</summary>
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
-    private string _newValue = string.Empty;
-
-    /// <summary>The result of the last save or removal.</summary>
-    [ObservableProperty]
-    private string _message = string.Empty;
-
-    /// <summary>Re-reads where the secret comes from.</summary>
-    public void Refresh()
-    {
-        SecretSource? source = _secrets.GetSource(Key);
-        StatusText = source switch
-        {
-            SecretSource.Vault => "configurado (cofre)",
-            SecretSource.Environment => "configurado (variável de ambiente)",
-            _ => "não configurado",
-        };
-        CanRemove = source == SecretSource.Vault;
-    }
-
-    [RelayCommand(CanExecute = nameof(CanSave))]
-    private void Save()
-    {
-        string value = NewValue.Trim();
-        NewValue = string.Empty;
-        if (value.Length == 0)
-        {
-            return;
-        }
-
-        try
-        {
-            _secrets.Set(Key, value);
-        }
-        catch (Exception ex) when (ex is MystatsConfigurationException or PlatformNotSupportedException)
-        {
-            Message = "Não foi possível gravar no cofre do Windows.";
-            Refresh();
-            return;
-        }
-
-        Message = "Salvo no cofre.";
-        Refresh();
-        _changed(Key);
-    }
-
-    private bool CanSave() => !string.IsNullOrWhiteSpace(NewValue);
-
-    [RelayCommand(CanExecute = nameof(CanRemove))]
-    private void Remove()
-    {
-        NewValue = string.Empty;
-        try
-        {
-            _secrets.Delete(Key);
-        }
-        catch (MystatsConfigurationException)
-        {
-            Message = "Não foi possível remover do cofre do Windows.";
-            Refresh();
-            return;
-        }
-
-        Message = "Removido do cofre.";
-        Refresh();
-        _changed(Key);
-    }
-
-    partial void OnCanRemoveChanged(bool value) => RemoveCommand.NotifyCanExecuteChanged();
-}
-
-/// <summary>The Settings page.</summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
+    // From how many sites the list offers a search.
+    private const int SearchFrom = 9;
+    private const string CannotWrite = "Não foi possível gravar o settings.json.";
+
     private static readonly Regex SiteIdPattern = new("^[a-z0-9][a-z0-9_-]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly SecretKey[] HiddenSecrets = [SecretKey.DataKey, SecretKey.GoogleRefreshToken, SecretKey.StravaRefreshToken];
 
@@ -183,6 +33,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IStravaAccount _strava;
     private readonly ICollectionControl _control;
     private readonly RemoteSignOut _remoteSignOut;
+    private readonly ISiteKeyStore _siteKeys;
+    private readonly ISalesKeyCheck _salesKeyCheck;
+    private readonly SemaphoreSlim _storing = new(1, 1);
+    private string _savedForm = string.Empty;
     private bool _loading;
 
     // Where the owner removes the app's access by hand when a revocation was not confirmed.
@@ -198,7 +52,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         IHealthAccount health,
         IStravaAccount strava,
         ICollectionControl control,
-        RemoteSignOut remoteSignOut)
+        RemoteSignOut remoteSignOut,
+        ISiteKeyStore siteKeys,
+        ISalesKeyCheck salesKeyCheck)
     {
         _settings = settings;
         _startup = startup;
@@ -206,12 +62,27 @@ public sealed partial class SettingsViewModel : ObservableObject
         _strava = strava;
         _control = control;
         _remoteSignOut = remoteSignOut;
+        _siteKeys = siteKeys;
+        _salesKeyCheck = salesKeyCheck;
         Display = display;
         Secrets = SecretCatalog.All
             .Where(k => !HiddenSecrets.Contains(k))
             .Select(k => new SecretFieldViewModel(k, SecretLabel(k), secrets, OnSecretChanged))
             .ToList();
-        Load();
+        Sources = SourceIds.All.Select(id => new SourceSettingRow(id, SourceLabel(id), SourceHelp(id), OnSourceChanged)).ToList();
+        Sections =
+        [
+            new SettingsSection(SettingsArea.General, "Geral", "A janela, a privacidade e os avisos."),
+            new SettingsSection(SettingsArea.Finance, "Finanças", "Saldos, faturas e gastos dos seus bancos, lidos pela Pluggy."),
+            new SettingsSection(SettingsArea.Ai, "IA", "O uso dos assistentes de IA neste PC."),
+            new SettingsSection(SettingsArea.Sites, "Sites", "Os sites que o painel acompanha."),
+            new SettingsSection(SettingsArea.Health, "Saúde", "Sono, passos e batimentos, do Google."),
+            new SettingsSection(SettingsArea.Training, "Treinos", "Corridas, pedais e outros treinos, do Strava."),
+            new SettingsSection(SettingsArea.Database, "Banco de dados", "Onde os dados ficam e quem os busca."),
+        ];
+        _selectedSection = Sections[0];
+        ShowSwitches();
+        ShowForm();
         display.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(DisplayState.HideValues))
@@ -227,27 +98,117 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Hide-values state.</summary>
     public DisplayState Display { get; }
 
+    /// <summary>The menu.</summary>
+    public IReadOnlyList<SettingsSection> Sections { get; }
+
+    /// <summary>The section being shown.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Notice))]
+    private SettingsSection _selectedSection;
+
+    /// <summary>Why the options of a source do nothing now, above them; empty when they are in force.</summary>
+    public string Notice => SelectedSection.Area switch
+    {
+        SettingsArea.General or SettingsArea.Database => string.Empty,
+        _ when DemoMode => "O modo demonstração está ligado, então nenhuma fonte busca dados. Desligue em Geral.",
+        SettingsArea.Ai => string.Empty,
+        SettingsArea.Sites when RemoteCollection && SellsSomething => "Quem busca estes dados é o servidor, com as configurações dele, menos as vendas, que este PC busca.",
+        _ when RemoteCollection => "Quem busca estes dados é o servidor, com as configurações dele. O que você mudar aqui só vale se este PC voltar a buscar, em Banco de dados.",
+        _ => string.Empty,
+    };
+
     /// <summary>One field per secret the user manages.</summary>
     public IReadOnlyList<SecretFieldViewModel> Secrets { get; }
 
-    /// <summary>The switches of every source.</summary>
-    public ObservableCollection<SourceSettingRow> Sources { get; } = [];
+    /// <summary>The credentials of Pluggy.</summary>
+    public IReadOnlyList<SecretFieldViewModel> PluggySecrets => SecretsOf(SecretKey.PluggyClientId, SecretKey.PluggyClientSecret);
 
-    /// <summary>The configured sites.</summary>
+    /// <summary>The token of Cloudflare.</summary>
+    public IReadOnlyList<SecretFieldViewModel> CloudflareSecrets => SecretsOf(SecretKey.CloudflareApiToken);
+
+    /// <summary>The credentials of the Google login.</summary>
+    public IReadOnlyList<SecretFieldViewModel> GoogleSecrets => SecretsOf(SecretKey.GoogleClientId, SecretKey.GoogleClientSecret);
+
+    /// <summary>The credentials of the Strava login.</summary>
+    public IReadOnlyList<SecretFieldViewModel> StravaSecrets => SecretsOf(SecretKey.StravaClientId, SecretKey.StravaClientSecret);
+
+    /// <summary>The address of MongoDB.</summary>
+    public IReadOnlyList<SecretFieldViewModel> DatabaseSecrets => SecretsOf(SecretKey.MongoConnectionString);
+
+    /// <summary>Whether both credentials of Pluggy are configured.</summary>
+    public bool PluggyReady => PluggySecrets.All(s => s.IsConfigured);
+
+    /// <summary>Whether a bank connection is saved.</summary>
+    public bool HasConnections => _settings.Current.Finance.PluggyItemIds.Count > 0;
+
+    /// <summary>Whether the Google login has its client (the secret is not confidential, and Google may not ask for it).</summary>
+    public bool GoogleReady => GoogleSecrets[0].IsConfigured;
+
+    /// <summary>Whether both credentials of the Strava login are configured.</summary>
+    public bool StravaReady => StravaSecrets.All(s => s.IsConfigured);
+
+    /// <summary>Whether the address of MongoDB is configured.</summary>
+    public bool DatabaseReady => DatabaseSecrets[0].IsConfigured;
+
+    /// <summary>The switches of every source.</summary>
+    public IReadOnlyList<SourceSettingRow> Sources { get; }
+
+    /// <summary>The switch of the finance source.</summary>
+    public SourceSettingRow FinanceSource => Source(SourceIds.Finance);
+
+    /// <summary>The switch of the AI source.</summary>
+    public SourceSettingRow AiSource => Source(SourceIds.Ai);
+
+    /// <summary>The switch of the uptime check.</summary>
+    public SourceSettingRow UptimeSource => Source(SourceIds.SitesUptime);
+
+    /// <summary>The switch of the visits.</summary>
+    public SourceSettingRow VisitsSource => Source(SourceIds.SitesAnalytics);
+
+    /// <summary>The switch of the sales.</summary>
+    public SourceSettingRow SalesSource => Source(SourceIds.SitesSales);
+
+    /// <summary>Whether a site has a Stripe key: without one the page says nothing more about sales.</summary>
+    public bool SellsSomething => Sites.Any(site => site.StripeKey is { IsConfigured: true });
+
+    /// <summary>The switch of the health source.</summary>
+    public SourceSettingRow HealthSource => Source(SourceIds.Health);
+
+    /// <summary>The switch of the Strava source.</summary>
+    public SourceSettingRow StravaSource => Source(SourceIds.Strava);
+
+    /// <summary>The sites in the form. Change it with the commands, which keep the form's state.</summary>
     public ObservableCollection<SiteRow> Sites { get; } = [];
 
-    /// <summary>Demonstration mode (applied by Save).</summary>
+    /// <summary>What the search of the list of sites keeps.</summary>
+    [ObservableProperty]
+    private string _siteSearch = string.Empty;
+
+    /// <summary>Whether the list is long enough to need a search.</summary>
+    public bool ShowsSiteSearch => Sites.Count >= SearchFrom;
+
+    /// <summary>Whether the list of sites is empty.</summary>
+    public bool HasNoSites => Sites.Count == 0;
+
+    /// <summary>Whether something typed was not saved yet.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsSaveBar))]
+    private bool _hasChanges;
+
+    /// <summary>Whether the bar at the bottom is on screen: with something to save, or to tell how the last save went.</summary>
+    public bool ShowsSaveBar => HasChanges || Message.Length > 0;
+
+    /// <summary>Demonstration mode (applied at once: the app reconnects to the synthetic database).</summary>
     [ObservableProperty]
     private bool _demoMode;
 
-    /// <summary>Remote collection: a server collects every source but AI (saved at once).</summary>
+    /// <summary>Remote collection: a server collects every source but AI (applied at once).</summary>
     [ObservableProperty]
     private bool _remoteCollection;
 
     /// <summary>Pluggy Item IDs, one per line.</summary>
     [ObservableProperty]
     private string _pluggyItemIds = string.Empty;
-
 
     /// <summary>Whether a Google login is stored (the button reads "Sair" instead of "Entrar com Google").</summary>
     [ObservableProperty]
@@ -301,12 +262,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _healthLoopbackPort = string.Empty;
 
-    /// <summary>The nightly sleep goal in hours (<c>8</c>, <c>7,5</c>), used by the sleep debt.</summary>
+    /// <summary>The nightly sleep goals to choose from; the sleep debt uses the chosen one.</summary>
     [ObservableProperty]
-    private string _sleepGoalHours = "8";
+    private IReadOnlyList<SleepGoalChoice> _sleepGoals = [];
+
+    /// <summary>The nightly sleep goal (applied at once).</summary>
+    [ObservableProperty]
+    private SleepGoalChoice? _sleepGoal;
 
     /// <summary>Whether closing the window hides the app in the tray (applied at once).</summary>
-
     [ObservableProperty]
     private bool _closeToTray = true;
 
@@ -324,6 +288,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>The result of the last save, or the first thing wrong with the form.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsSaveBar))]
     private string _message = string.Empty;
 
     /// <summary>Whether <see cref="Message"/> is an error.</summary>
@@ -343,35 +308,70 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>The display name of a source.</summary>
+    /// <summary>What the switch of a source says.</summary>
     public static string SourceLabel(string sourceId) => sourceId switch
     {
-        SourceIds.Ai => "Uso de IA",
-        SourceIds.Finance => "Finanças (Pluggy)",
-        SourceIds.SitesAnalytics => "Sites: acessos (Cloudflare)",
-        SourceIds.SitesUptime => "Sites: disponibilidade",
-        SourceIds.Health => "Saúde (Google)",
-        SourceIds.Strava => "Treinos (Strava)",
+        SourceIds.Ai => "Acompanhar o uso de IA",
+        SourceIds.Finance => "Buscar finanças",
+        SourceIds.SitesAnalytics => "Contar visitas",
+        SourceIds.SitesUptime => "Verificar se os sites estão no ar",
+        SourceIds.SitesSales => "Buscar vendas",
+        SourceIds.Health => "Buscar dados de saúde",
+        SourceIds.Strava => "Buscar treinos",
         _ => sourceId,
     };
 
-    /// <summary>The display name of a secret.</summary>
+    /// <summary>What a source brings, under its switch.</summary>
+    public static string SourceHelp(string sourceId) => sourceId switch
+    {
+        SourceIds.Ai => "Tokens, custo e limites de cada assistente. Não precisa de senha nem de login aqui.",
+        SourceIds.Finance => "Contas, cartões, faturas e investimentos. Só leitura: o app não movimenta dinheiro.",
+        SourceIds.SitesAnalytics => "Visitas por dia, lidas da Cloudflare.",
+        SourceIds.SitesUptime => "Abre cada site, mede o tempo de resposta e vê quando o certificado vence.",
+        SourceIds.SitesSales => "Faturamento e lucro líquido dos sites com chave da Stripe.",
+        SourceIds.Health => "Sono, passos, batimentos e outros sinais do seu relógio.",
+        SourceIds.Strava => "Aparecem na página Saúde.",
+        _ => string.Empty,
+    };
+
+    /// <summary>The name of a secret inside the section of its service.</summary>
     public static string SecretLabel(SecretKey key) => key switch
     {
-        SecretKey.MongoConnectionString => "Connection string do MongoDB",
-        SecretKey.PluggyClientId => "Pluggy: Client ID",
-        SecretKey.PluggyClientSecret => "Pluggy: Client Secret",
-        SecretKey.CloudflareApiToken => "Cloudflare: token de leitura",
-        SecretKey.GoogleClientId => "Google: Client ID",
-        SecretKey.GoogleClientSecret => "Google: Client Secret",
-        SecretKey.StravaClientId => "Strava: Client ID",
-        SecretKey.StravaClientSecret => "Strava: Client Secret",
+        SecretKey.MongoConnectionString => "Endereço",
+        SecretKey.PluggyClientId or SecretKey.GoogleClientId or SecretKey.StravaClientId => "Client ID",
+        SecretKey.PluggyClientSecret or SecretKey.GoogleClientSecret or SecretKey.StravaClientSecret => "Client Secret",
+        SecretKey.CloudflareApiToken => "Token",
         _ => key.ToString(),
     };
 
-    /// <summary>Fills the form from the saved settings (discarding unsaved edits).</summary>
+    /// <summary>Shows a section.</summary>
+    public void Show(SettingsArea area) => SelectedSection = Sections.First(section => section.Area == area);
+
+    partial void OnSelectedSectionChanged(SettingsSection? oldValue, SettingsSection newValue)
+    {
+        // Ctrl + click clears the selection of a list; the page always shows a section.
+        if (newValue is null)
+        {
+            SelectedSection = oldValue ?? Sections[0];
+            return;
+        }
+
+        if (!HasChanges)
+        {
+            Tell(string.Empty);
+        }
+    }
+
+    /// <summary>Puts the form back to what is saved, giving up what was typed.</summary>
     [RelayCommand]
-    private void Load()
+    private void Discard()
+    {
+        ShowForm();
+        Tell(string.Empty);
+    }
+
+    // What applies at once: the switches and the choices.
+    private void ShowSwitches()
     {
         _loading = true;
         try
@@ -383,43 +383,13 @@ public sealed partial class SettingsViewModel : ObservableObject
             NotificationsEnabled = current.Alerts.NotificationsEnabled;
             UpdateCheckEnabled = current.Updates.CheckEnabled;
             StartWithWindows = _startup.IsOn;
-            PluggyItemIds = string.Join(Environment.NewLine, current.Finance.PluggyItemIds);
-            HealthLoopbackPort = current.Health.LoopbackPort?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-            SleepGoalHours = (current.Health.EffectiveSleepGoalMinutes / 60.0).ToString("0.##", CultureInfo.GetCultureInfo("pt-BR"));
-            HealthSignedIn = _health.IsSignedIn;
-            StravaSignedIn = _strava.IsSignedIn;
-
-            Sources.Clear();
-            foreach (string id in SourceIds.All)
+            int goal = current.Health.EffectiveSleepGoalMinutes;
+            SleepGoals = SleepGoalChoices(goal);
+            SleepGoal = SleepGoals.First(choice => choice.Minutes == goal);
+            foreach (SourceSettingRow source in Sources)
             {
-                SourceSettings source = current.GetSource(id);
-                Sources.Add(new SourceSettingRow(id, SourceLabel(id))
-                {
-                    Enabled = source.Enabled,
-                    IntervalMinutes = source.Interval is { } interval ? interval.TotalMinutes.ToString("0.##", PtBr.Culture) : string.Empty,
-                });
+                source.Show(current.GetSource(source.Id));
             }
-
-            Sites.Clear();
-            foreach (SiteSettings site in current.Sites)
-            {
-                Sites.Add(new SiteRow
-                {
-                    Id = site.Id,
-                    Name = site.Name,
-                    Url = site.Url,
-                    ZoneId = site.CloudflareZoneId ?? string.Empty,
-                    WebAnalyticsTag = site.WebAnalyticsSiteTag ?? string.Empty,
-                });
-            }
-
-            foreach (SecretFieldViewModel secret in Secrets)
-            {
-                secret.Refresh();
-            }
-
-            Message = string.Empty;
-            MessageIsError = false;
         }
         finally
         {
@@ -427,6 +397,157 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    // What is typed and waits for Save.
+    private void ShowForm()
+    {
+        _loading = true;
+        try
+        {
+            MystatsSettings current = _settings.Current;
+            PluggyItemIds = string.Join(Environment.NewLine, current.Finance.PluggyItemIds);
+            HealthLoopbackPort = current.Health.LoopbackPort?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            HealthSignedIn = _health.IsSignedIn;
+            StravaSignedIn = _strava.IsSignedIn;
+
+            foreach (SiteRow row in Sites)
+            {
+                row.PropertyChanged -= OnSitePropertyChanged;
+            }
+
+            Sites.Clear();
+            foreach (SiteSettings site in current.Sites)
+            {
+                var row = new SiteRow
+                {
+                    Id = site.Id,
+                    Name = site.Name,
+                    Url = site.Url,
+                    ZoneId = site.CloudflareZoneId ?? string.Empty,
+                    WebAnalyticsTag = site.WebAnalyticsSiteTag ?? string.Empty,
+                    AccountId = site.CloudflareAccountId ?? string.Empty,
+                    StripeKey = StripeKeyOf(site.Id),
+                };
+                row.PropertyChanged += OnSitePropertyChanged;
+                Sites.Add(row);
+            }
+
+            FilterSites();
+        }
+        finally
+        {
+            _loading = false;
+        }
+
+        _savedForm = FormText();
+        HasChanges = false;
+        OnSiteCountChanged();
+        RefreshSections();
+    }
+
+    private SecretFieldViewModel StripeKeyOf(string siteId) => new(
+        "Chave restrita",
+        () => _siteKeys.Get(siteId) is null ? null : SecretSource.Vault,
+        value => _siteKeys.Set(siteId, value),
+        () => _siteKeys.Delete(siteId),
+        () =>
+        {
+            RefreshSections();
+            _ = _control.RefreshNowAsync(SourceIds.SitesSales);
+        },
+        value => _salesKeyCheck.ProblemAsync(value));
+
+    // Everything typed, as one text: the form has changes when it differs from the text of what is saved.
+    private string FormText() => string.Join('\u001f',
+    [
+        .. ItemIds(),
+        "port", HealthLoopbackPort.Trim(),
+        .. Sites.Where(site => !site.IsBlank).SelectMany(site => new[]
+        {
+            "site", site.Id.Trim(), site.Name.Trim(), site.Url.Trim(), site.ZoneId.Trim(), site.WebAnalyticsTag.Trim(), site.AccountId.Trim(),
+        }),
+    ]);
+
+    private void OnFormChanged()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        HasChanges = FormText() != _savedForm;
+        Tell(string.Empty);
+    }
+
+    private void Tell(string message, bool isError = false)
+    {
+        Message = message;
+        MessageIsError = isError;
+    }
+
+    partial void OnPluggyItemIdsChanged(string value) => OnFormChanged();
+
+    partial void OnHealthLoopbackPortChanged(string value) => OnFormChanged();
+
+    private void OnSitePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SiteRow.Id) or nameof(SiteRow.Name) or nameof(SiteRow.Url)
+            or nameof(SiteRow.ZoneId) or nameof(SiteRow.WebAnalyticsTag) or nameof(SiteRow.AccountId))
+        {
+            ((SiteRow)sender!).Error = string.Empty;
+            OnFormChanged();
+        }
+    }
+
+    // How each section stands, in the menu.
+    private void RefreshSections()
+    {
+        foreach (SettingsSection section in Sections)
+        {
+            (section.State, section.StateTone) = section.Area switch
+            {
+                SettingsArea.Finance => SourceState(FinanceSource, !PluggyReady ? "falta a credencial" : !HasConnections ? "falta a conexão" : null),
+                SettingsArea.Ai => SourceState(AiSource, null),
+                SettingsArea.Sites => _settings.Current.Sites.Count switch
+                {
+                    0 => ("nenhum site", Tone.Neutral),
+                    1 => ("1 site", Tone.Neutral),
+                    int count => ($"{count} sites", Tone.Neutral),
+                },
+                SettingsArea.Health => SourceState(HealthSource, HealthSignedIn ? null : GoogleReady ? "falta entrar" : "falta a credencial"),
+                SettingsArea.Training => SourceState(StravaSource, StravaSignedIn ? null : StravaReady ? "falta entrar" : "falta a credencial"),
+                SettingsArea.Database => DatabaseReady ? ("pronto", Tone.Neutral) : ("falta o endereço", Tone.Warning),
+                _ => DemoMode ? ("modo demonstração", Tone.Accent) : ("janela e avisos", Tone.Neutral),
+            };
+        }
+
+        OnPropertyChanged(nameof(Notice));
+        OnPropertyChanged(nameof(PluggyReady));
+        OnPropertyChanged(nameof(HasConnections));
+        OnPropertyChanged(nameof(GoogleReady));
+        OnPropertyChanged(nameof(StravaReady));
+        OnPropertyChanged(nameof(DatabaseReady));
+        OnPropertyChanged(nameof(SellsSomething));
+    }
+
+    // In remote mode the server has its own switches, credentials and logins, so what this PC has or lacks says nothing.
+    private (string State, Tone Tone) SourceState(SourceSettingRow source, string? missing) =>
+        RemoteCollection && source.Id != SourceIds.Ai ? ("no servidor", Tone.Neutral)
+        : !source.Enabled ? ("desligado", Tone.Neutral)
+        : missing is not null ? (missing, Tone.Warning)
+        : ("pronto", Tone.Neutral);
+
+    private static IReadOnlyList<SleepGoalChoice> SleepGoalChoices(int current) =>
+        Enumerable.Range(0, 17).Select(step => 240 + (step * 30)).Append(current).Distinct().Order()
+            .Select(minutes => new SleepGoalChoice(minutes, SourceSettingRow.Words(TimeSpan.FromMinutes(minutes))))
+            .ToList();
+
+    private SourceSettingRow Source(string id) => Sources.First(source => source.Id == id);
+
+    private IReadOnlyList<SecretFieldViewModel> SecretsOf(params SecretKey[] keys) => keys.Select(key => Secrets.First(s => s.Key == key)).ToList();
+
+    partial void OnHealthSignedInChanged(bool value) => RefreshSections();
+
+    partial void OnStravaSignedInChanged(bool value) => RefreshSections();
 
     /// <summary>
     /// Opens the system browser on Google's consent page and waits for the return (the listener is open only meanwhile).
@@ -642,44 +763,177 @@ public sealed partial class SettingsViewModel : ObservableObject
         _ => "O servidor não respondeu a tempo; o pedido continua e ele sai quando puder.",
     };
 
-    /// <summary>Adds an empty site to the list.</summary>
+    /// <summary>Adds a site at the top of the list, with its form open.</summary>
     [RelayCommand]
-    private void AddSite() => Sites.Add(new SiteRow());
-
-    /// <summary>Removes a site from the list.</summary>
-    [RelayCommand]
-    private void RemoveSite(SiteRow? site)
+    private void AddSite()
     {
-        if (site is not null)
+        SiteSearch = string.Empty;
+        var row = new SiteRow
         {
-            Sites.Remove(site);
+            IsNew = true,
+
+            // The sites of one owner are usually in the same Cloudflare account.
+            AccountId = Sites.FirstOrDefault(site => site.AccountId.Trim().Length > 0)?.AccountId ?? string.Empty,
+        };
+        row.PropertyChanged += OnSitePropertyChanged;
+        Sites.Insert(0, row);
+        OnSiteCountChanged();
+        OpenSite(row);
+    }
+
+    /// <summary>Opens the form of a site, or closes it; what was typed stays.</summary>
+    [RelayCommand]
+    private void EditSite(SiteRow? site)
+    {
+        if (site is { IsEditing: true })
+        {
+            site.IsEditing = false;
+        }
+        else if (site is not null)
+        {
+            OpenSite(site);
         }
     }
 
-    /// <summary>Validates the form and saves it to <c>settings.json</c>.</summary>
+    private void OpenSite(SiteRow site)
+    {
+        foreach (SiteRow other in Sites)
+        {
+            other.IsEditing = ReferenceEquals(other, site);
+        }
+
+        site.IsShown = true;
+        site.ShowsSales |= site.StripeKey is { IsConfigured: true };
+        site.ShowsVisits |= new[] { site.ZoneId, site.WebAnalyticsTag }.Any(text => !string.IsNullOrWhiteSpace(text));
+    }
+
+    /// <summary>Takes a site out of the list; it only leaves the panel after "Salvar".</summary>
+    [RelayCommand]
+    private void RemoveSite(SiteRow? site)
+    {
+        if (site is not null && Sites.Remove(site))
+        {
+            site.PropertyChanged -= OnSitePropertyChanged;
+            OnSiteCountChanged();
+            OnFormChanged();
+        }
+    }
+
+    private void OnSiteCountChanged()
+    {
+        OnPropertyChanged(nameof(ShowsSiteSearch));
+        OnPropertyChanged(nameof(HasNoSites));
+    }
+
+    partial void OnSiteSearchChanged(string value) => FilterSites();
+
+    private void FilterSites()
+    {
+        string search = SiteSearch.Trim();
+        foreach (SiteRow site in Sites)
+        {
+            site.IsShown = search.Length == 0 || site.IsNew
+                || SitesViewModel.Matches(site.Name, search) || SitesViewModel.Matches(site.Address, search);
+        }
+    }
+
+    /// <summary>Checks what was typed and saves it to <c>settings.json</c>.</summary>
     [RelayCommand]
     private async Task SaveAsync()
     {
-        if (!TryBuild(out MystatsSettings? built, out string error))
+        if (ReadForm(out Func<MystatsSettings, MystatsSettings>? change) is { } problem)
         {
-            Message = error;
-            MessageIsError = true;
+            Show(problem.Area);
+            if (problem.Site is { } site)
+            {
+                OpenSite(site);
+                site.Error = problem.Text;
+            }
+
+            Tell(problem.Site is null ? problem.Text : $"Falta corrigir o site \"{problem.Site.Heading}\".", isError: true);
             return;
         }
 
+        string[] before = _settings.Current.Sites.Select(site => site.Id).ToArray();
+        if (!await StoreAsync(change!))
+        {
+            Tell(CannotWrite, isError: true);
+            return;
+        }
+
+        bool forgotten = ForgetKeys(before.Except(_settings.Current.Sites.Select(site => site.Id), StringComparer.Ordinal));
+        ShowForm();
+        Tell(forgotten ? "Alterações salvas." : "Alterações salvas, mas a chave da Stripe do site removido continua no cofre do Windows.", isError: !forgotten);
+    }
+
+    // A site that leaves the panel does not leave its Stripe key behind.
+    private bool ForgetKeys(IEnumerable<string> sites)
+    {
         try
         {
-            await _settings.SaveAsync(built!);
+            foreach (string site in sites.Where(id => id.Length > 0))
+            {
+                _siteKeys.Delete(site);
+            }
+
+            return true;
+        }
+        catch (MystatsConfigurationException)
+        {
+            return false;
+        }
+    }
+
+    // One write at a time, each over what the one before left.
+    private async Task<bool> StoreAsync(Func<MystatsSettings, MystatsSettings> change)
+    {
+        await _storing.WaitAsync();
+        try
+        {
+            await _settings.SaveAsync(change(_settings.Current));
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Message = "Não foi possível gravar o settings.json.";
-            MessageIsError = true;
+            return false;
+        }
+        finally
+        {
+            _storing.Release();
+        }
+    }
+
+    // A switch that could not be saved goes back, so the page never shows what is not in force.
+    private async Task ApplyAsync(Func<MystatsSettings, MystatsSettings> change)
+    {
+        if (await StoreAsync(change))
+        {
+            RefreshSections();
             return;
         }
 
-        Message = "Configurações salvas.";
-        MessageIsError = false;
+        ShowSwitches();
+        RefreshSections();
+        Tell(CannotWrite, isError: true);
+    }
+
+    private void OnSourceChanged(SourceSettingRow source) =>
+        _ = ApplyAsync(settings => settings.WithSource(source.Id, new SourceSettings { Enabled = source.Enabled, Interval = source.Interval?.Value }));
+
+    partial void OnDemoModeChanged(bool value)
+    {
+        if (!_loading && _settings.Current.DemoMode != value)
+        {
+            _ = ApplyAsync(settings => settings with { DemoMode = value });
+        }
+    }
+
+    partial void OnSleepGoalChanged(SleepGoalChoice? value)
+    {
+        if (!_loading && value is not null && _settings.Current.Health.EffectiveSleepGoalMinutes != value.Minutes)
+        {
+            _ = ApplyAsync(settings => settings with { Health = settings.Health with { SleepGoalMinutes = value.Minutes } });
+        }
     }
 
     partial void OnCloseToTrayChanged(bool value)
@@ -689,7 +943,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        _ = _settings.SaveAsync(_settings.Current with { CloseToTray = value });
+        _ = ApplyAsync(settings => settings with { CloseToTray = value });
     }
 
     partial void OnRemoteCollectionChanged(bool value)
@@ -700,7 +954,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        _ = _settings.SaveAsync(_settings.Current with { Collection = _settings.Current.Collection with { Mode = mode } });
+        _ = ApplyAsync(settings => settings with { Collection = settings.Collection with { Mode = mode } });
     }
 
     partial void OnNotificationsEnabledChanged(bool value)
@@ -710,7 +964,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        _ = _settings.SaveAsync(_settings.Current with { Alerts = _settings.Current.Alerts with { NotificationsEnabled = value } });
+        _ = ApplyAsync(settings => settings with { Alerts = settings.Alerts with { NotificationsEnabled = value } });
     }
 
     partial void OnUpdateCheckEnabledChanged(bool value)
@@ -720,7 +974,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        _ = _settings.SaveAsync(_settings.Current with { Updates = new UpdateSettings { CheckEnabled = value } });
+        _ = ApplyAsync(settings => settings with { Updates = new UpdateSettings { CheckEnabled = value } });
     }
 
     partial void OnStartWithWindowsChanged(bool value)
@@ -731,79 +985,65 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    private void OnSecretChanged(SecretKey key) => SecretChanged?.Invoke(this, key);
-
-    private bool TryBuild(out MystatsSettings? settings, out string error)
+    private void OnSecretChanged(SecretKey key)
     {
-        settings = null;
-        var sources = new Dictionary<string, SourceSettings>(StringComparer.Ordinal);
-        foreach (SourceSettingRow row in Sources)
-        {
-            TimeSpan? interval = null;
-            string text = row.IntervalMinutes.Trim();
-            if (text.Length > 0)
-            {
-                if (!double.TryParse(text, NumberStyles.Float, PtBr.Culture, out double minutes)
-                    && !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out minutes))
-                {
-                    error = $"O intervalo de \"{row.Label}\" precisa ser um número de minutos.";
-                    return false;
-                }
+        RefreshSections();
+        SecretChanged?.Invoke(this, key);
+    }
 
-                if (minutes < 1 || minutes > 7 * 24 * 60)
-                {
-                    error = $"O intervalo de \"{row.Label}\" precisa ficar entre 1 minuto e 7 dias.";
-                    return false;
-                }
+    private string[] ItemIds() => PluggyItemIds
+        .Split(['\r', '\n', ',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Distinct(StringComparer.Ordinal)
+        .ToArray();
 
-                interval = TimeSpan.FromMinutes(minutes);
-            }
+    // Something typed that cannot be saved, and where it is.
+    private sealed record Problem(SettingsArea Area, string Text, SiteRow? Site = null);
 
-            sources[row.Id] = new SourceSettings { Enabled = row.Enabled, Interval = interval };
-        }
-
+    // Reads what was typed: the change to save, or the first problem.
+    private Problem? ReadForm(out Func<MystatsSettings, MystatsSettings>? change)
+    {
+        change = null;
         var sites = new List<SiteSettings>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (SiteRow row in Sites)
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (SiteRow row in Sites.Where(site => !site.IsBlank).OrderBy(site => site.IsNew))
         {
+            // Two new sites with the same name: the second suggested id gets a number.
             string id = row.Id.Trim();
-            if (!SiteIdPattern.IsMatch(id))
+            for (int number = 2; row.IsNew && !row.IdWasTyped && ids.Contains(id); number++)
             {
-                error = "O id de cada site usa só letras minúsculas, números, hífen e sublinhado (por exemplo \"meu-site\").";
-                return false;
+                id = $"{SiteRow.SuggestId(row.Id)}-{number}";
             }
 
-            if (!seen.Add(id))
-            {
-                error = $"Dois sites têm o mesmo id (\"{id}\").";
-                return false;
-            }
-
-            string url = row.Url.Trim();
+            string url = SiteRow.CompleteUrl(row.Url);
             if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
             {
-                error = $"A URL do site \"{id}\" precisa começar com http:// ou https://.";
-                return false;
+                return new Problem(SettingsArea.Sites, "O endereço precisa ser como exemplo.com.br ou https://exemplo.com.br.", row);
+            }
+
+            if (!SiteIdPattern.IsMatch(id))
+            {
+                return new Problem(SettingsArea.Sites, "O identificador usa só letras minúsculas, números, hífen e sublinhado, como \"meu-site\".", row);
+            }
+
+            if (!ids.Add(id))
+            {
+                return new Problem(SettingsArea.Sites, $"Outro site já usa o identificador \"{id}\".", row);
             }
 
             string name = row.Name.Trim();
             string zone = row.ZoneId.Trim();
             string tag = row.WebAnalyticsTag.Trim();
+            string account = tag.Length > 0 || !row.IsNew ? row.AccountId.Trim() : string.Empty;
             sites.Add(new SiteSettings
             {
                 Id = id,
-                Name = name.Length > 0 ? name : id,
+                Name = name.Length > 0 ? name : row.IdWasTyped ? id : uri.Host,
                 Url = url,
                 CloudflareZoneId = zone.Length > 0 ? zone : null,
                 WebAnalyticsSiteTag = tag.Length > 0 ? tag : null,
+                CloudflareAccountId = account.Length > 0 ? account : null,
             });
         }
-
-        string[] itemIds = PluggyItemIds
-            .Split(['\r', '\n', ',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
 
         int? loopbackPort = null;
         string portText = HealthLoopbackPort.Trim();
@@ -811,29 +1051,19 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             if (!int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out int port) || port is < 1024 or > 65535)
             {
-                error = "A porta do login do Google precisa ser um número entre 1024 e 65535 (ou ficar vazia).";
-                return false;
+                return new Problem(SettingsArea.Health, "A porta do login precisa ser um número entre 1024 e 65535, ou ficar vazia.");
             }
 
             loopbackPort = port;
         }
 
-        string goalText = SleepGoalHours.Trim().Replace('.', ',');
-        if (!double.TryParse(goalText, NumberStyles.AllowDecimalPoint, CultureInfo.GetCultureInfo("pt-BR"), out double goalHours) || goalHours is < 3 or > 14)
+        string[] itemIds = ItemIds();
+        change = settings => settings with
         {
-            error = "A meta de sono precisa ser um número de horas entre 3 e 14 (por exemplo 8 ou 7,5).";
-            return false;
-        }
-
-        settings = _settings.Current with
-        {
-            DemoMode = DemoMode,
-            Sources = sources,
             Sites = sites,
-            Finance = new FinanceSettings { PluggyItemIds = itemIds },
-            Health = _settings.Current.Health with { LoopbackPort = loopbackPort, SleepGoalMinutes = (int)Math.Round(goalHours * 60) },
+            Finance = settings.Finance with { PluggyItemIds = itemIds },
+            Health = settings.Health with { LoopbackPort = loopbackPort },
         };
-        error = string.Empty;
-        return true;
+        return null;
     }
 }

@@ -1,5 +1,6 @@
 using Mystats.Core.Collection;
 using Mystats.Sources.Sites.Analytics;
+using Mystats.Sources.Sites.Sales;
 using Mystats.Sources.Sites.Uptime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -31,6 +32,28 @@ public static class SitesSourceServiceCollectionExtensions
         services.TryAddSingleton<ISiteProbe>(sp => new HttpSiteProbe(sp.GetRequiredService<TimeProvider>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICollector, UptimeCollector>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICollector, AnalyticsCollector>());
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the <c>sites.sales</c> collector (every hour) and the check of a new Stripe key. Only the app calls it: the
+    /// keys are in the vault of the owner's PC, so the server worker does not read sales.
+    /// </summary>
+    public static IServiceCollection AddMystatsSalesSource(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services
+            .AddHttpClient<StripeClient>(http =>
+            {
+                http.BaseAddress = StripeClient.BaseAddress;
+                http.Timeout = StripeClient.RequestTimeout;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => ApiHttpHandler.Create())
+            .RemoveAllLoggers();
+
+        services.TryAddSingleton<ISalesKeyCheck, SalesKeyCheck>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICollector, SalesCollector>());
         return services;
     }
 }
