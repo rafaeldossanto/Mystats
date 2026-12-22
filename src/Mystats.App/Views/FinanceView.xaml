@@ -1,40 +1,49 @@
 <UserControl x:Class="Mystats.App.Views.FinanceView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Mystats.App.Controls">
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="28,0,28,28">
-      <c:AreaHeader Margin="0,0,0,20" />
+  <ScrollViewer Style="{StaticResource PageScroll}">
+    <StackPanel Style="{StaticResource PageBody}">
       <c:EmptyState Visibility="{Binding ShowEmpty, Converter={StaticResource BoolVisible}}" />
       <TextBlock Text="{Binding LoadError}" Foreground="{StaticResource BadBrush}" Margin="0,0,0,12"
                  Visibility="{Binding LoadError, Converter={StaticResource TextVisible}}" />
       <StackPanel Visibility="{Binding HasData, Converter={StaticResource BoolVisible}}">
-        <UniformGrid Columns="4">
-          <Border Style="{StaticResource Card}" Margin="0,0,12,12">
-            <StackPanel>
-              <TextBlock Text="Patrimônio" Style="{StaticResource Caption}" />
-              <TextBlock Text="{Binding NetWorthText}" Style="{StaticResource MidNumber}" Margin="0,6,0,0" />
-              <TextBlock Text="{Binding AsOfText}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
-            </StackPanel>
-          </Border>
-          <Border Style="{StaticResource Card}" Margin="0,0,12,12">
-            <StackPanel>
-              <TextBlock Text="Saldo em contas" Style="{StaticResource Caption}" />
-              <TextBlock Text="{Binding BalanceText}" Style="{StaticResource MidNumber}" Margin="0,6,0,0" />
-            </StackPanel>
-          </Border>
-          <Border Style="{StaticResource Card}" Margin="0,0,12,12">
-            <StackPanel>
-              <TextBlock Text="Investido" Style="{StaticResource Caption}" />
-              <TextBlock Text="{Binding InvestedText}" Style="{StaticResource MidNumber}" Margin="0,6,0,0" />
-            </StackPanel>
-          </Border>
-          <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-            <StackPanel>
-              <TextBlock Text="Dívida no cartão" Style="{StaticResource Caption}" />
-              <TextBlock Text="{Binding CardDebtText}" Style="{StaticResource MidNumber}" Foreground="{StaticResource BadBrush}" Margin="0,6,0,0" />
-            </StackPanel>
-          </Border>
-        </UniformGrid>
+        <Border Style="{StaticResource KpiStrip}">
+          <UniformGrid Rows="1" Margin="0,0,-2,0">
+            <Border Style="{StaticResource KpiCell}">
+              <StackPanel>
+                <TextBlock Text="Patrimônio" Style="{StaticResource Caption}" />
+                <Viewbox Height="32" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                  <TextBlock Text="{Binding NetWorthText}" Style="{StaticResource KpiValue}" />
+                </Viewbox>
+                <TextBlock Text="{Binding AsOfText}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource KpiCell}">
+              <StackPanel>
+                <TextBlock Text="Saldo em contas" Style="{StaticResource Caption}" />
+                <Viewbox Height="32" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                  <TextBlock Text="{Binding BalanceText}" Style="{StaticResource KpiValue}" />
+                </Viewbox>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource KpiCell}">
+              <StackPanel>
+                <TextBlock Text="Investido" Style="{StaticResource Caption}" />
+                <Viewbox Height="32" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                  <TextBlock Text="{Binding InvestedText}" Style="{StaticResource KpiValue}" />
+                </Viewbox>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource KpiCell}">
+              <StackPanel>
+                <TextBlock Text="Dívida no cartão" Style="{StaticResource Caption}" />
+                <Viewbox Height="32" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                  <TextBlock Text="{Binding CardDebtText}" Style="{StaticResource KpiValue}" Foreground="{StaticResource BadBrush}" />
+                </Viewbox>
+              </StackPanel>
+            </Border>
+          </UniformGrid>
+        </Border>
 
-        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+        <Border Style="{StaticResource Card}" Background="{Binding Converter={StaticResource AreaGradient}}" Margin="0,0,0,12">
           <StackPanel>
             <TextBlock Text="Patrimônio nos últimos 90 dias" Style="{StaticResource SectionTitle}" />
             <c:ChartView Model="{Binding NetWorthChart}" IsMasked="{Binding Privacy.HideValues}" Height="220" />
@@ -86,7 +95,7 @@
               <ItemsControl ItemsSource="{Binding UpcomingBills}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border BorderBrush="{StaticResource Surface4Brush}" BorderThickness="0,0,0,1" Padding="0,8">
+                    <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,8">
                       <Grid>
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="*" />
@@ -121,7 +130,7 @@
               <ItemsControl ItemsSource="{Binding Investments}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border BorderBrush="{StaticResource Surface4Brush}" BorderThickness="0,0,0,1" Padding="0,8">
+                    <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,8">
                       <Grid>
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="*" />
@@ -162,7 +171,7 @@
               <ItemsControl ItemsSource="{Binding InvestmentMoves}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border BorderBrush="{StaticResource Surface4Brush}" BorderThickness="0,0,0,1" Padding="0,8">
+                    <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,8">
                       <Grid>
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="52" />
@@ -191,7 +200,7 @@
             <ItemsControl ItemsSource="{Binding TopExpenses}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Border BorderBrush="{StaticResource Surface4Brush}" BorderThickness="0,0,0,1" Padding="0,8">
+                  <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,8">
                     <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="64" />

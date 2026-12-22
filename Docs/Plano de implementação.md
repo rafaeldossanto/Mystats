@@ -28,7 +28,7 @@ Um painel para Windows que junta, numa tela só, o que o dono precisa acompanhar
 | D5 | **Acessos pela API da Cloudflare** | Os domínios já estão lá. Com proxy, a zona tem os números. Sem proxy, usa o Web Analytics. |
 | D6 | **Saúde pela Google Health API** (`health.googleapis.com`, v4) | A API antiga do Fitbit foi desligada em 2026-11-02. A nova usa OAuth do Google. |
 | D7 | **Repositório público**, com as regras da seção 4 | Como os outros projetos. |
-| D8 | **Gráficos com LiveCharts2** (MIT) | Funciona em WPF e é mantido. |
+| D8 | **Gráficos desenhados pelo próprio app** (até dezembro de 2026, LiveCharts2) | Uma dependência a menos e o mesmo desenho em todas as telas. |
 
 ## 3. Arquitetura
 

@@ -105,7 +105,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
             new NavItem(AppPage.Finance, "Finanças", finance, "Saldo, gastos do mês e as próximas contas."),
             new NavItem(AppPage.Ai, "IA", ai, "Quanto você usou de cada assistente e quanto falta para o limite."),
             new NavItem(AppPage.Health, "Saúde", health, "Sono, atividade e treinos, do Google e do Strava."),
-            new NavItem(AppPage.Settings, "Configurações", settingsPage, "Fontes, segredos e preferências."),
+            new NavItem(AppPage.Settings, "Configurações", settingsPage, "O que o app busca e como ele se comporta."),
         ];
         SitesNav = new NavItem(AppPage.Sites, "Sites", sites, "Seus sites no ar, certificados e visitas.");
         _selectedNav = NavItems[0];
@@ -118,6 +118,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
                 SyncSelection();
             }
         };
+        navigation.SettingsRequested += (_, page) => settingsPage.Show(SettingsSection.For(page));
         foreach (AreaViewModel area in _areas)
         {
             area.DatabaseUnreachable += (_, _) => IsMongoDown = true;
@@ -139,12 +140,12 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
     /// <summary>The notice about a new version (<c>null</c> in tests that do not need it).</summary>
     public UpdateViewModel? Updates { get; }
 
-    /// <summary>The panel's pages, in the pill navigation. Sites is not one of them: see <see cref="SitesNav"/>.</summary>
+    /// <summary>The panel's pages, in the side menu. Sites is not one of them: see <see cref="SitesNav"/>.</summary>
     public IReadOnlyList<NavItem> NavItems { get; }
 
     /// <summary>
-    /// The Sites space: a second page of the app beside the panel. While it is open the window shows only sites (the pill
-    /// navigation gives way to its own header) and <see cref="BackToPanelCommand"/> leaves it.
+    /// The Sites space: a second page of the app beside the panel. While it is open the window shows only sites (the side
+    /// menu gives way to the search, the filters and the list of sites) and <see cref="BackToPanelCommand"/> leaves it.
     /// </summary>
     public NavItem SitesNav { get; }
 
@@ -187,13 +188,14 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
     /// <summary>The selected navigation entry.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CurrentContent))]
+    [NotifyPropertyChangedFor(nameof(CurrentArea))]
     [NotifyPropertyChangedFor(nameof(PageSubtitle))]
     [NotifyPropertyChangedFor(nameof(SelectedPanelNav))]
     [NotifyPropertyChangedFor(nameof(IsSitesPage))]
     private NavItem _selectedNav;
 
     /// <summary>
-    /// What the pill navigation has selected: nothing while the Sites space is open. The list writes <c>null</c> back when it
+    /// What the side menu has selected: nothing while the Sites space is open. The list writes <c>null</c> back when it
     /// loses its selection, which is ignored.
     /// </summary>
     public NavItem? SelectedPanelNav
@@ -226,6 +228,9 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>The view model of the page being shown.</summary>
     public object CurrentContent => SelectedNav.Content;
+
+    /// <summary>The area being shown, whose status and "refresh now" are in the header; <c>null</c> on the overview and Settings.</summary>
+    public AreaViewModel? CurrentArea => SelectedNav.Content as AreaViewModel;
 
     /// <summary>Opens the Sites space.</summary>
     [RelayCommand]

@@ -41,6 +41,11 @@ public sealed record AreaStatus(AreaStatusKind Kind, string Text, bool OffersSet
     /// <summary>Text while collecting.</summary>
     public const string RunningText = "atualizando…";
 
+    private const string UpdatedPrefix = "atualizado ";
+
+    /// <summary>The text for the narrow side menu: "atualizado há 2 min" becomes "há 2 min".</summary>
+    public string ShortText => Text.StartsWith(UpdatedPrefix, StringComparison.Ordinal) ? Text[UpdatedPrefix.Length..] : Text;
+
     /// <summary>
     /// Combines the sources of an area. Priority: demonstration, running, error, not configured, then
     /// up to date / waiting, and "off" only when every source is off.
@@ -93,7 +98,7 @@ public sealed record AreaStatus(AreaStatusKind Kind, string Text, bool OffersSet
         DateTimeOffset? last = known.Where(s => s.State != SourceState.Disabled && s.LastSuccessAt is not null)
             .Select(s => s.LastSuccessAt).Max();
         return last is { } at
-            ? new AreaStatus(AreaStatusKind.Ok, "atualizado " + PtBr.Ago(at, now))
+            ? new AreaStatus(AreaStatusKind.Ok, UpdatedPrefix + PtBr.Ago(at, now))
             : new AreaStatus(AreaStatusKind.Running, "aguardando a primeira atualização");
     }
 }

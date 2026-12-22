@@ -24,9 +24,9 @@ public partial class MainWindow : Window
     private const uint WtncaNoDrawCaption = 0x1;
     private const uint WtncaNoDrawIcon = 0x2;
 
-    // COLORREF is 0x00BBGGRR: the sidebar colour (#111113) for the title bar and Surface4 (#2A2A2F) for the border.
-    private const int CaptionColor = 0x00131111;
-    private const int BorderColor = 0x002F2A2A;
+    // COLORREF is 0x00BBGGRR: the frame colour (BgColor, #0E1522) for the title bar and a lighter blue (#1C2536) for the border.
+    private const int CaptionColor = 0x0022150E;
+    private const int BorderColor = 0x0036251C;
 
     private static readonly TimeSpan ZoomBadgeTime = TimeSpan.FromSeconds(1.2);
     private static readonly TimeSpan ZoomSaveDelay = TimeSpan.FromSeconds(0.8);
@@ -41,6 +41,8 @@ public partial class MainWindow : Window
     public MainWindow(ShellViewModel shell, ISettingsStore settings, App app)
     {
         InitializeComponent();
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width); // a small or scaled screen has less room than the window asks for
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         DataContext = shell;
         _settings = settings;
         _app = app;

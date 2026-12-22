@@ -21,20 +21,19 @@
         <StackPanel>
           <TextBlock Text="{Binding Name}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
           <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
-            <TextBlock Text="{Binding TodayText}" FontFamily="{StaticResource DisplayFont}" FontSize="21" FontWeight="Bold" />
+            <TextBlock Text="{Binding TodayText}" FontFamily="{StaticResource DisplayFont}" FontSize="21" FontWeight="SemiBold" />
             <TextBlock Text="{Binding TodayCaption}" Style="{StaticResource Caption}" FontSize="11.5" Margin="6,0,0,3" VerticalAlignment="Bottom" />
           </StackPanel>
           <TextBlock Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis">
             <Run Text="7 d " /><Run Text="{Binding Average7Text, Mode=OneWay}" Foreground="{StaticResource TextBrush}" /><Run Text="  ·  30 d " /><Run Text="{Binding Average30Text, Mode=OneWay}" Foreground="{StaticResource TextBrush}" />
           </TextBlock>
-          <c:Sparkline Values="{Binding Spark}" Height="26" Margin="0,6,0,0" />
+          <c:Sparkline Values="{Binding Spark}" Stroke="{StaticResource HealthColor}" Height="26" Margin="0,6,0,0" />
         </StackPanel>
       </Button>
     </DataTemplate>
   </UserControl.Resources>
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="28,0,28,28">
-      <c:AreaHeader Margin="0,0,0,14" />
+  <ScrollViewer Style="{StaticResource PageScroll}">
+    <StackPanel Style="{StaticResource PageBody}">
       <c:EmptyState Visibility="{Binding ShowEmpty, Converter={StaticResource BoolVisible}}" />
       <TextBlock Text="{Binding LoadError}" Foreground="{StaticResource BadBrush}" Margin="0,0,0,12"
                  Visibility="{Binding LoadError, Converter={StaticResource TextVisible}}" />
@@ -58,9 +57,7 @@
             <!-- Last night. -->
             <StackPanel>
               <StackPanel Orientation="Horizontal">
-                <Border Style="{StaticResource IconBadge}" Width="26" Height="26" CornerRadius="13" Tag="{StaticResource SleepBrush}">
-                  <TextBlock Text="&#xE708;" Style="{StaticResource Icon}" FontSize="12" />
-                </Border>
+                <TextBlock Text="&#xE708;" Style="{StaticResource Icon}" FontSize="14" Foreground="{StaticResource SleepBrush}" />
                 <TextBlock Style="{StaticResource Caption}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center">
                   <Run Text="Sono da última noite" Foreground="{StaticResource TextBrush}" /><Run Text="  ·  " /><Run Text="{Binding LastNightCaption, Mode=OneWay}" />
                 </TextBlock>
@@ -70,12 +67,12 @@
                 <Grid Width="62" Height="62" ToolTip="{Binding SleepGoalText}">
                   <c:ProgressRing Value="{Binding SleepGoalShare}" Stroke="{StaticResource SleepBrush}" Thickness="7" />
                   <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding SleepGoalShareText}" FontFamily="{StaticResource DisplayFont}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding SleepGoalShareText}" FontFamily="{StaticResource DisplayFont}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
                     <TextBlock Text="da meta" Style="{StaticResource Caption}" FontSize="9.5" HorizontalAlignment="Center" Margin="0,-2,0,0" />
                   </StackPanel>
                 </Grid>
                 <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding LastNightText}" FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="Bold" />
+                  <TextBlock Text="{Binding LastNightText}" FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="SemiBold" />
                   <TextBlock Text="{Binding SleepWindowText}" Style="{StaticResource Caption}" />
                 </StackPanel>
               </StackPanel>
@@ -128,7 +125,7 @@
             <StackPanel Grid.Column="2">
               <TextBlock Text="Débito de sono · 7 noites" Style="{StaticResource Caption}"
                          ToolTip="Soma do que faltou para a meta em cada noite registrada dos últimos 7 dias. Uma noite acima da meta não compensa outra." />
-              <TextBlock Text="{Binding SleepDebtText}" FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="Bold" Margin="0,2,0,0"
+              <TextBlock Text="{Binding SleepDebtText}" FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="SemiBold" Margin="0,2,0,0"
                          Foreground="{Binding SleepDebtTone, Converter={StaticResource ToneBrush}}" />
               <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap">
                 <Run Text="{Binding SleepDebtCaption, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding SleepGoalText, Mode=OneWay}" />
@@ -201,17 +198,17 @@
             <!-- Averages. -->
             <StackPanel Grid.Column="4" MinWidth="120" Visibility="{Binding HasSelectedNight, Converter={StaticResource NotBoolVisible}}">
               <TextBlock Text="Média de 7 noites" Style="{StaticResource Caption}" />
-              <TextBlock Text="{Binding SleepAverage7Text}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" Margin="0,0,0,8" />
+              <TextBlock Text="{Binding SleepAverage7Text}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" />
               <TextBlock Text="Média de 30 noites" Style="{StaticResource Caption}" />
-              <TextBlock Text="{Binding SleepAverage30Text}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" Margin="0,0,0,8" />
+              <TextBlock Text="{Binding SleepAverage30Text}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" />
               <TextBlock Text="Meta por noite" Style="{StaticResource Caption}" />
-              <TextBlock Text="{Binding SleepGoalValueText}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" ToolTip="Ajuste em Configurações" />
+              <TextBlock Text="{Binding SleepGoalValueText}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold" ToolTip="Ajuste em Configurações" />
             </StackPanel>
 
             <!-- The night clicked in the debt chart: its stages in time. Clicking it again brings the averages back. -->
             <StackPanel Grid.Column="4" MinWidth="120" Visibility="{Binding HasSelectedNight, Converter={StaticResource BoolVisible}}">
               <TextBlock Text="{Binding SelectedNightTitle}" Style="{StaticResource Caption}" />
-              <TextBlock Text="{Binding SelectedNightText}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" Margin="0,0,0,6" />
+              <TextBlock Text="{Binding SelectedNightText}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,6" />
               <ItemsControl ItemsSource="{Binding SelectedNightStages}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
@@ -257,8 +254,8 @@
           </ItemsControl>
 
           <!-- The activity streak: weeks in a row with a workout, and this week day by day. -->
-          <Border Grid.Column="2" Margin="0,0,12,12" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource HairlineBrush}"
-                  BorderThickness="1" CornerRadius="18" Padding="16,12" DataContext="{Binding Training}">
+          <Border Grid.Column="2" Margin="0,0,12,12" Background="{StaticResource SolidCardBrush}" BorderBrush="{StaticResource HairlineBrush}"
+                  BorderThickness="1" CornerRadius="12" Padding="16,12" DataContext="{Binding Training}">
             <Grid>
               <TextBlock Text="Conecte o Strava para ver a sequência de atividades." Style="{StaticResource Caption}" TextWrapping="Wrap"
                          VerticalAlignment="Center" Visibility="{Binding HasStreak, Converter={StaticResource NotBoolVisible}}" />
@@ -278,7 +275,7 @@
                   <Grid Width="34" Height="40" HorizontalAlignment="Center">
                     <Path Data="M17,1 C19,8 30,12 30,24 C30,33 24,39 17,39 C10,39 4,33 4,25 C4,18 8,14 11,10 C11,16 13,19 16,20 C15,13 14,7 17,1 Z"
                           Fill="{StaticResource WarnBrush}" Stretch="Uniform" />
-                    <TextBlock Text="{Binding StreakWeeksText}" FontFamily="{StaticResource DisplayFont}" FontWeight="Bold" FontSize="14"
+                    <TextBlock Text="{Binding StreakWeeksText}" FontFamily="{StaticResource DisplayFont}" FontWeight="SemiBold" FontSize="14"
                                Foreground="{StaticResource BgBrush}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,6" />
                   </Grid>
                   <TextBlock Text="{Binding StreakWeeksCaption}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource WarnBrush}"
@@ -345,9 +342,7 @@
           <DockPanel Margin="0,0,0,12">
             <TextBlock Text="{Binding StatusText}" Style="{StaticResource Caption}" DockPanel.Dock="Right" VerticalAlignment="Bottom" />
             <StackPanel Orientation="Horizontal">
-              <Border Style="{StaticResource IconBadge}" Width="28" Height="28" CornerRadius="14" Tag="{StaticResource HealthBrush}">
-                <TextBlock Text="&#xE7C1;" Style="{StaticResource Icon}" FontSize="13" />
-              </Border>
+              <TextBlock Text="&#xE7C1;" Style="{StaticResource Icon}" FontSize="16" Foreground="{StaticResource HealthBrush}" />
               <TextBlock Style="{StaticResource SectionTitle}" FontSize="17" Margin="10,0,0,0" VerticalAlignment="Center">
                 <Run Text="Treinos" /><Run Text="{Binding SourcesText, Mode=OneWay}" Foreground="{StaticResource MutedBrush}" FontWeight="Normal" />
               </TextBlock>
@@ -373,7 +368,7 @@
 
                 <StackPanel>
                   <TextBlock Text="Esta semana" Style="{StaticResource Caption}" />
-                  <TextBlock Text="{Binding WeekDistanceText}" FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="Bold" Margin="0,2,0,0" />
+                  <TextBlock Text="{Binding WeekDistanceText}" FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="SemiBold" Margin="0,2,0,0" />
                   <TextBlock Text="{Binding WeekDetailText}" Style="{StaticResource Caption}" TextWrapping="Wrap" MaxWidth="230" />
                   <TextBlock Text="{Binding WeekTrendText}" FontSize="12.5" Margin="0,4,0,0"
                              Foreground="{Binding WeekTrendTone, Converter={StaticResource ToneBrush}}"
@@ -461,8 +456,8 @@
                 <StackPanel>
                   <TextBlock Text="Atividades recentes" Style="{StaticResource SectionTitle}" />
                   <!-- Column names, on the same columns as the rows below. -->
-                  <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,6">
-                    <Grid TextElement.FontSize="11" TextElement.FontWeight="SemiBold" TextElement.Foreground="{StaticResource MutedBrush}">
+                  <Border Style="{StaticResource TableHead}">
+                    <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="72" />
                         <ColumnDefinition Width="*" />
@@ -484,7 +479,7 @@
                   <ItemsControl ItemsSource="{Binding Recent}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
-                        <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,7">
+                        <Border Style="{StaticResource TableRow}" Padding="10,7">
                           <Grid>
                             <Grid.ColumnDefinitions>
                               <ColumnDefinition Width="72" />

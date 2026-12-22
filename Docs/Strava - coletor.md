@@ -12,8 +12,8 @@ Nenhum teste chama o Strava nem abre um navegador: respostas fictícias, relógi
    - *Website*: qualquer endereço seu (o Strava exige um);
    - ***Authorization Callback Domain*: `localhost`** (o Strava aceita `localhost` e `127.0.0.1` como domínio de volta; o Mystats usa `http://127.0.0.1:<porta aleatória>/`).
 2. Copie o **Client ID** e o **Client Secret** da página do app.
-3. No Mystats, em **Configurações → Segredos**, salve "Strava: Client ID" e "Strava: Client Secret" (Gerenciador de Credenciais do Windows; alternativas por variável de ambiente: `MYSTATS_STRAVA_CLIENT_ID`, `MYSTATS_STRAVA_CLIENT_SECRET`).
-4. Em **Configurações → Treinos (Strava)**, clique em **Entrar com Strava** e **deixe marcada** a opção de ver os dados das atividades (inclusive as privadas). Sem `activity:read_all` o Mystats recusa o login e avisa.
+3. No Mystats, em **Configurações → Treinos → Credencial do Strava**, salve o **Client ID** e o **Client Secret** (Gerenciador de Credenciais do Windows; alternativas por variável de ambiente: `MYSTATS_STRAVA_CLIENT_ID`, `MYSTATS_STRAVA_CLIENT_SECRET`).
+4. Logo abaixo, em **Sua conta do Strava**, clique em **Entrar com Strava** e **deixe marcada** a opção de ver os dados das atividades (inclusive as privadas). Sem `activity:read_all` o Mystats recusa o login e avisa.
 
 Quem baixar o Mystats cria o próprio app no Strava: não existe um cliente embutido. A assinatura paga não muda a API (os limites de pedidos são do app, não da conta), mas alguns campos — por exemplo o esforço relativo e algumas análises — só vêm preenchidos para assinantes.
 

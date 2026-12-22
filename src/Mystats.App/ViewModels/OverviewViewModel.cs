@@ -13,6 +13,7 @@ public sealed partial class OverviewViewModel
         ActivityViewModel? activity = null, AgendaViewModel? agenda = null)
     {
         _navigation = navigation;
+        Ai = ai;
         Alerts = alerts;
         Activity = activity;
         Agenda = agenda;
@@ -23,7 +24,10 @@ public sealed partial class OverviewViewModel
     /// <summary>The figures at the top: one per area, then last night's sleep.</summary>
     public IReadOnlyList<object> Strip { get; }
 
-    /// <summary>The alerts list above the cards.</summary>
+    /// <summary>The AI area, for its limits.</summary>
+    public AiViewModel Ai { get; }
+
+    /// <summary>The alerts, listed under the bell.</summary>
     public AlertsViewModel Alerts { get; }
 
     /// <summary>The GitHub-style calendar of tokens and spending (<c>null</c> in tests that do not need it).</summary>

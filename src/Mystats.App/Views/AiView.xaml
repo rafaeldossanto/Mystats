@@ -14,42 +14,27 @@
       </StackPanel>
     </DataTemplate>
   </UserControl.Resources>
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="28,0,28,28">
-      <c:AreaHeader Margin="0,0,0,20" />
+  <ScrollViewer Style="{StaticResource PageScroll}">
+    <StackPanel Style="{StaticResource PageBody}">
       <c:EmptyState Visibility="{Binding ShowEmpty, Converter={StaticResource BoolVisible}}" />
       <TextBlock Text="{Binding LoadError}" Foreground="{StaticResource BadBrush}" Margin="0,0,0,12"
                  Visibility="{Binding LoadError, Converter={StaticResource TextVisible}}" />
       <StackPanel Visibility="{Binding HasData, Converter={StaticResource BoolVisible}}">
         <!-- Summary: today, 7 and 30 days, the best day, the days in use. -->
-        <ItemsControl ItemsSource="{Binding Summary}" Margin="0,0,-12,4">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <UniformGrid Rows="1" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Border Style="{StaticResource Card}" Margin="0,0,12,12" Padding="16,12">
-                <StackPanel>
-                  <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" />
-                  <TextBlock Text="{Binding Value}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="Bold" Margin="0,2,0,0" />
-                  <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <Border Style="{StaticResource KpiStrip}">
+          <ItemsControl ItemsSource="{Binding Summary}" ItemTemplate="{StaticResource KpiTemplate}" ItemsPanel="{StaticResource OneRow}"
+                        Tag="{StaticResource AiColor}" Margin="0,0,-2,0" Focusable="False" />
+        </Border>
 
         <!-- Tokens per day of each AI over 30 days, and a table of each AI under it (colors match the lines). -->
-        <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+        <Border Style="{StaticResource Card}" Background="{Binding Converter={StaticResource AreaGradient}}" Margin="0,0,0,12">
           <StackPanel>
             <TextBlock Style="{StaticResource SectionTitle}" Margin="0,0,0,4">
               <Run Text="Tokens por IA" /><Run Text=" · últimos 30 dias" Foreground="{StaticResource MutedBrush}" FontWeight="Normal" />
             </TextBlock>
-            <c:ChartView Model="{Binding UsageChart}" Height="170" ShowsLegend="False" />
-            <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,10,0,6">
-              <Grid TextElement.FontSize="11" TextElement.FontWeight="SemiBold" TextElement.Foreground="{StaticResource MutedBrush}">
+            <c:ChartView Model="{Binding UsageChart}" Height="200" ShowsLegend="False" />
+            <Border Style="{StaticResource TableHead}" Margin="0,12,0,0">
+              <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="1.4*" />
                   <ColumnDefinition Width="*" />
@@ -73,8 +58,8 @@
             <ItemsControl ItemsSource="{Binding UsageRows}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,7">
-                    <Grid TextElement.FontSize="12.5">
+                  <Border Style="{StaticResource TableRow}">
+                    <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="1.4*" />
                         <ColumnDefinition Width="*" />
@@ -114,7 +99,7 @@
         <ItemsControl ItemsSource="{Binding Providers}">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="20,16">
+              <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="2*" />
@@ -122,13 +107,15 @@
                     <ColumnDefinition Width="2*" />
                   </Grid.ColumnDefinitions>
                   <StackPanel>
-                    <TextBlock Text="{Binding Name}" Style="{StaticResource SectionTitle}" Margin="0" />
+                    <Grid>
+                      <TextBlock Text="{Binding Name}" Style="{StaticResource SectionTitle}" Margin="0" />
+                      <TextBlock Text="últimos 7 dias" Style="{StaticResource Caption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
                     <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
-                      <TextBlock Text="{Binding TokensTodayText}" FontFamily="{StaticResource DisplayFont}" FontSize="22" FontWeight="Bold" />
+                      <TextBlock Text="{Binding TokensTodayText}" FontFamily="{StaticResource DisplayFont}" FontSize="22" FontWeight="SemiBold" />
                       <TextBlock Text=" tokens hoje" Style="{StaticResource Caption}" VerticalAlignment="Bottom" Margin="4,0,0,4" />
                     </StackPanel>
-                    <c:ChartView Model="{Binding Last7Days}" IsColumns="True" Height="140" />
-                    <TextBlock Text="últimos 7 dias" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+                    <c:ChartView Model="{Binding Last7Days}" IsColumns="True" Height="150" />
                   </StackPanel>
                   <StackPanel Grid.Column="2" VerticalAlignment="Top">
                     <ContentControl Content="{Binding FiveHour}" ContentTemplate="{StaticResource MeterTemplate}" Margin="0,2,0,0" />

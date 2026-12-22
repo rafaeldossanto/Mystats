@@ -50,6 +50,39 @@ public sealed class NotNullVisibilityConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>Visible only for <c>null</c>.</summary>
+public sealed class NullVisibilityConverter : IValueConverter
+{
+    /// <inheritdoc />
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is null ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <inheritdoc />
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>The width of a page's content: the room the scroll viewer has, less the margins, and never under what the tables need.</summary>
+public sealed class PageWidthConverter : IValueConverter
+{
+    private const double Margins = 48;
+    private const double Least = 780;
+
+    /// <inheritdoc />
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => Math.Max(Least, (value is double width ? width : 0) - Margins);
+
+    /// <inheritdoc />
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>The opposite of a boolean.</summary>
+public sealed class NotConverter : IValueConverter
+{
+    /// <inheritdoc />
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
+
+    /// <inheritdoc />
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
+}
+
 /// <summary>Looks up a theme brush by key.</summary>
 internal static class Brushes
 {
@@ -65,7 +98,7 @@ public sealed class ToneBrushConverter : IValueConverter
         Tone.Good => "GoodBrush",
         Tone.Warning => "WarnBrush",
         Tone.Bad => "BadBrush",
-        Tone.Accent => "BlueBrush",
+        Tone.Accent => "AccentBrush",
         _ => "TextBrush",
     });
 

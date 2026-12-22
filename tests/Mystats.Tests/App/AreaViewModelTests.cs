@@ -224,13 +224,14 @@ public class AreaViewModelTests
     }
 
     [Fact]
-    public async Task The_site_list_puts_problems_first_and_shows_the_first_one()
+    public async Task The_site_list_puts_problems_first_and_opens_none()
     {
         (SitesViewModel vm, _) = await SitesPage(Site("ok", "Ok"), Site("cert", "Cert", certificateDays: 5), Site("down", "Down", up: false), Site("ok2", "Ok 2"));
 
         Assert.Equal(["down", "cert", "ok", "ok2"], vm.VisibleSites.Select(s => s.Id));
-        Assert.Equal("down", vm.Selected?.Id);
-        Assert.Equal(["fora do ar", "certificado: 5 dias", "120 ms", "120 ms"], vm.VisibleSites.Select(s => s.RowNote));
+        Assert.False(vm.HasSelected);
+        Assert.Equal(("Sites", "4 sites"), (vm.PageTitle, vm.PageSubtitle));
+        Assert.Equal(["fora do ar", "cert. 5 dias", "120 ms", "120 ms"], vm.VisibleSites.Select(s => s.RowNote));
         Assert.Equal([Tone.Bad, Tone.Warning, Tone.Neutral, Tone.Neutral], vm.VisibleSites.Select(s => s.RowNoteTone));
         Assert.Equal("ok.example.com", vm.VisibleSites[2].Host);
         Assert.EndsWith("· HTTP 200", vm.VisibleSites[2].LastCheckText, StringComparison.Ordinal);
@@ -258,7 +259,7 @@ public class AreaViewModelTests
 
         vm.SelectedFilter = vm.Filters.Single(f => f.Filter == SiteFilter.Certificate);
         Assert.Equal(["portal"], vm.VisibleSites.Select(s => s.Id));
-        Assert.Equal("certificado vencido", vm.VisibleSites[0].RowNote);
+        Assert.Equal("cert. vencido", vm.VisibleSites[0].RowNote);
         Assert.False(vm.HasNoMatch);
     }
 
@@ -276,19 +277,63 @@ public class AreaViewModelTests
         Assert.Equal("B novo", vm.Selected?.Name);
         Assert.Same(vm.VisibleSites[1], vm.Selected);
 
-        vm.SearchText = "a.example";
-        Assert.Equal("a", vm.Selected?.Id);
+        vm.SearchText = "a.example"; // leaves it out
+        Assert.Null(vm.Selected);
         vm.SearchText = string.Empty;
         Assert.Equal("b", vm.Selected?.Id);
+        Assert.Equal("B novo", vm.PageTitle);
+        Assert.StartsWith("b.example.com, checado", vm.PageSubtitle, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_filter_closes_the_open_site_and_names_the_page()
+    {
+        (SitesViewModel vm, _) = await SitesPage(Site("a", "A"), Site("b", "B", up: false));
+        SiteFilterOption down = vm.Filters.Single(f => f.Filter == SiteFilter.Down);
+        vm.OpenCommand.Execute(vm.VisibleSites[1]);
+        Assert.True(vm.HasSelected);
+        Assert.DoesNotContain(vm.Filters, f => f.IsShown);
+
+        vm.ShowFilterCommand.Execute(down);
+
+        Assert.False(vm.HasSelected);
+        Assert.True(down.IsShown);
+        Assert.Equal((down.Title, "1 site"), (vm.PageTitle, vm.PageSubtitle));
+        vm.SearchText = "b";
+        Assert.Equal("1 site com “b”", vm.PageSubtitle);
+    }
+
+    [Fact]
+    public async Task The_visits_of_all_sites_are_added_up_and_the_sites_ranked()
+    {
+        DailyPoint<long?>[] Days(long before, long after, long today) =>
+            [.. Enumerable.Range(0, 15).Select(i => new DailyPoint<long?>($"2026-11-{18 + i:00}".Replace("-11-31", "-12-01", StringComparison.Ordinal).Replace("-11-32", "-12-02", StringComparison.Ordinal), i < 7 ? before : i < 14 ? after : today))];
+        (SitesViewModel vm, _) = await SitesPage(
+            Site("small", "Small") with { Visits30Days = 50, Visits30DaySeries = Days(10, 10, 500) },
+            Site("big", "Big") with { Visits30Days = 200, Visits30DaySeries = Days(10, 20, 0) },
+            Site("none", "None") with { Visits30Days = null, Visits30DaySeries = [] });
+
+        Assert.Equal(["big", "small"], vm.Ranking.Select(r => r.Site.Id));
+        Assert.Equal([1, 0.25], vm.Ranking.Select(r => r.Share));
+        Assert.Equal("250", vm.TotalVisits.TotalText);
+        Assert.Equal(("+50% na semana", Tone.Good), (vm.TotalVisits.TrendText, vm.TotalVisits.TrendTone));
+        Assert.Equal(500, vm.TotalVisits.Chart.Series[0].Values[^1]);
+
+        SiteBlock big = vm.Sites[1];
+        Assert.Equal(("+100% na semana", Tone.Good), (big.Visits.TrendText, big.Visits.TrendTone));
+        Assert.Equal("estável na semana", vm.Sites[0].Visits.TrendText);
+        Assert.Equal(["qua 02/12", "ter 01/12"], big.Week.Take(2).Select(d => d.DayText));
+        Assert.Equal([0, 1], big.Week.Take(2).Select(d => d.Share));
+        Assert.Contains(big.Facts, f => f.Label == "Posição em visitas" && f.Value == "1º de 2");
+        Assert.Equal(PtBr.Missing, vm.Sites[2].Visits.TotalText);
     }
 
     [Fact]
     public async Task The_sites_summary_adds_up_every_site()
     {
         (SitesViewModel vm, _) = await SitesPage(Site("a", "A"), Site("b", "B", up: false, certificateDays: 3));
-        Assert.Equal(["1 de 2", "99%", "20", "600", "3 dias"], vm.Summary.Select(s => s.Value));
+        Assert.Equal(["1 de 2", "99%", "20", "140", "3 dias"], vm.Summary.Select(s => s.Value));
         Assert.Equal("1 fora do ar", vm.Summary[0].Caption);
-        Assert.Equal("140 em 7 dias", vm.Summary[3].Caption);
         Assert.Equal(("B", Tone.Warning), (vm.Summary[4].Caption, vm.Summary[4].Tone));
 
         (SitesViewModel empty, _) = await SitesPage();
