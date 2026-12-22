@@ -13,7 +13,7 @@ Nada é fixo para uma pessoa: contas, domínios e fontes são configuração, e 
 
 ## Instalar
 
-Baixe o `Mystats-Setup.exe` da [última release](https://github.com/rafaeldossanto/Mystats/releases/latest) e rode. A instalação é por usuário, sem administrador, em `%LOCALAPPDATA%\Programs\Mystats`, com atalho no menu Iniciar e a opção de abrir com o Windows (inicia escondido na bandeja). Ao lado do instalador há o `Mystats-Setup.exe.sha256`: para conferir o arquivo, compare com `Get-FileHash .\Mystats-Setup.exe -Algorithm SHA256`.
+Baixe o `Mystats-Setup.exe` da [última release](https://github.com/rafaeldossanto/Mystats/releases/latest) e rode. A instalação é por usuário, sem administrador, em `%LOCALAPPDATA%\Programs\Mystats`, com atalho no menu Iniciar, ícone na área de trabalho (dá para desmarcar) e a opção de abrir com o Windows (inicia escondido na bandeja). Ao lado do instalador há o `Mystats-Setup.exe.sha256`: para conferir o arquivo, compare com `Get-FileHash .\Mystats-Setup.exe -Algorithm SHA256`.
 
 O Mystats ainda precisa de um MongoDB (veja "MongoDB local" abaixo). Desinstalar não apaga o banco nem as credenciais do Gerenciador de Credenciais do Windows, e a pasta `%LOCALAPPDATA%\Mystats` só é apagada se você responder "Sim" à pergunta do desinstalador (a resposta padrão é "Não").
 
