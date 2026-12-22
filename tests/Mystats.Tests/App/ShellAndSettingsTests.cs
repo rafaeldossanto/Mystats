@@ -196,6 +196,46 @@ public class ShellViewModelTests
     }
 
     [Fact]
+    public async Task Sites_is_a_space_of_its_own_and_leaving_it_goes_back_to_the_page_before()
+    {
+        var rig = new Rig();
+        await rig.Shell.StartAsync();
+        Assert.DoesNotContain(rig.Shell.NavItems, n => n.Page == AppPage.Sites);
+        rig.Shell.SelectedPanelNav = rig.Shell.NavItems.Single(n => n.Page == AppPage.Health);
+
+        rig.Shell.OpenSitesCommand.Execute(null);
+
+        Assert.True(rig.Shell.IsSitesPage);
+        Assert.Equal(AppPage.Sites, rig.H.Navigation.Current);
+        Assert.IsType<SitesViewModel>(rig.Shell.CurrentContent);
+        Assert.Null(rig.Shell.SelectedPanelNav);
+
+        // The pill navigation writes null when it loses its selection: the space stays open.
+        rig.Shell.SelectedPanelNav = null;
+        Assert.True(rig.Shell.IsSitesPage);
+
+        rig.Shell.BackToPanelCommand.Execute(null);
+
+        Assert.False(rig.Shell.IsSitesPage);
+        Assert.Equal(AppPage.Health, rig.H.Navigation.Current);
+        Assert.Equal(AppPage.Health, rig.Shell.SelectedPanelNav?.Page);
+    }
+
+    [Fact]
+    public async Task A_link_from_another_page_opens_the_sites_space_too()
+    {
+        var rig = new Rig();
+        await rig.Shell.StartAsync();
+
+        rig.H.Navigation.GoTo(AppPage.Sites);
+        Assert.True(rig.Shell.IsSitesPage);
+
+        rig.H.Navigation.GoTo(AppPage.Settings);
+        Assert.False(rig.Shell.IsSitesPage);
+        Assert.Equal(AppPage.Settings, rig.Shell.SelectedPanelNav?.Page);
+    }
+
+    [Fact]
     public void The_overview_greets_by_the_time_of_day_and_other_pages_say_what_they_hold()
     {
         var rig = new Rig(); // 15:00 local

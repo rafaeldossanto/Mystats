@@ -374,6 +374,41 @@
     </Setter>
   </Style>
 
+  <!-- A filter of the site list: the navigation pill, smaller. -->
+  <Style x:Key="FilterChip" TargetType="ListBoxItem" BasedOn="{StaticResource NavItem}">
+    <Setter Property="Padding" Value="11,6" />
+    <Setter Property="Margin" Value="0,0,2,0" />
+  </Style>
+  <!-- A row of the site list. -->
+  <Style x:Key="SiteRow" TargetType="ListBoxItem">
+    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+    <Setter Property="AutomationProperties.HelpText" Value="{Binding RowNote}" />
+    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListBoxItem">
+          <Border x:Name="Root" CornerRadius="14" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="12,9" Margin="0,0,2,2">
+            <ContentPresenter />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Root" Property="Background" Value="{StaticResource Surface2Brush}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Root" Property="Background" Value="{StaticResource Surface4Brush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Inputs -->
   <Style TargetType="TextBox">
     <Setter Property="Foreground" Value="{StaticResource TextBrush}" />

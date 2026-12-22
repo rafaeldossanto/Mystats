@@ -211,6 +211,104 @@ public class AreaViewModelTests
         Assert.Contains(vm.CardLines, l => l.Label == "Fora do ar" && l.Value == "Site B");
     }
 
+    private static SiteOverview Site(string id, string name, bool? up = true, int? certificateDays = 60) => new(
+        id, name, $"https://{id}.example.com", up is { } isUp ? new SiteCheckSummary(DateTimeOffset.UnixEpoch, isUp, isUp ? 200 : null, isUp ? 120 : null) : null,
+        certificateDays, 99, 10, 70, 300, [new DailyPoint<long?>("2026-12-02", 10)]);
+
+    private static async Task<(SitesViewModel Vm, FakeQuery<SitesOverview> Query)> SitesPage(params SiteOverview[] sites)
+    {
+        var query = new FakeQuery<SitesOverview>(new SitesOverview(null, null, sites));
+        var vm = new SitesViewModel(query, new Harness().Context);
+        await vm.RefreshAsync();
+        return (vm, query);
+    }
+
+    [Fact]
+    public async Task The_site_list_puts_problems_first_and_shows_the_first_one()
+    {
+        (SitesViewModel vm, _) = await SitesPage(Site("ok", "Ok"), Site("cert", "Cert", certificateDays: 5), Site("down", "Down", up: false), Site("ok2", "Ok 2"));
+
+        Assert.Equal(["down", "cert", "ok", "ok2"], vm.VisibleSites.Select(s => s.Id));
+        Assert.Equal("down", vm.Selected?.Id);
+        Assert.Equal(["fora do ar", "certificado: 5 dias", "120 ms", "120 ms"], vm.VisibleSites.Select(s => s.RowNote));
+        Assert.Equal([Tone.Bad, Tone.Warning, Tone.Neutral, Tone.Neutral], vm.VisibleSites.Select(s => s.RowNoteTone));
+        Assert.Equal("ok.example.com", vm.VisibleSites[2].Host);
+        Assert.EndsWith("· HTTP 200", vm.VisibleSites[2].LastCheckText, StringComparison.Ordinal);
+        Assert.EndsWith("· sem resposta", vm.VisibleSites[0].LastCheckText, StringComparison.Ordinal);
+        Assert.Equal([4, 1, 1], vm.Filters.Select(f => f.Count));
+    }
+
+    [Fact]
+    public async Task Searching_and_filtering_the_sites_ignore_case_and_accents()
+    {
+        (SitesViewModel vm, _) = await SitesPage(Site("loja", "Loja Açaí"), Site("blog", "Blog", up: false), Site("portal", "Portal", certificateDays: -1));
+
+        vm.SearchText = " ACAI ";
+        Assert.Equal(["loja"], vm.VisibleSites.Select(s => s.Id));
+
+        vm.SearchText = "portal.example";
+        Assert.Equal(["portal"], vm.VisibleSites.Select(s => s.Id));
+
+        vm.SelectedFilter = vm.Filters.Single(f => f.Filter == SiteFilter.Down);
+        Assert.True(vm.HasNoMatch);
+        Assert.Null(vm.Selected);
+
+        vm.SearchText = string.Empty;
+        Assert.Equal(["blog"], vm.VisibleSites.Select(s => s.Id));
+
+        vm.SelectedFilter = vm.Filters.Single(f => f.Filter == SiteFilter.Certificate);
+        Assert.Equal(["portal"], vm.VisibleSites.Select(s => s.Id));
+        Assert.Equal("certificado vencido", vm.VisibleSites[0].RowNote);
+        Assert.False(vm.HasNoMatch);
+    }
+
+    [Fact]
+    public async Task The_picked_site_stays_selected_across_reads_and_searches()
+    {
+        (SitesViewModel vm, FakeQuery<SitesOverview> query) = await SitesPage(Site("a", "A"), Site("b", "B"), Site("c", "C"));
+        vm.Selected = vm.VisibleSites[1];
+
+        vm.Selected = null; // the list writes this when its items change
+        Assert.Equal("b", vm.Selected?.Id);
+
+        query.Value = new SitesOverview(null, null, [Site("a", "A", up: false), Site("b", "B novo"), Site("c", "C")]);
+        await vm.RefreshAsync();
+        Assert.Equal("B novo", vm.Selected?.Name);
+        Assert.Same(vm.VisibleSites[1], vm.Selected);
+
+        vm.SearchText = "a.example";
+        Assert.Equal("a", vm.Selected?.Id);
+        vm.SearchText = string.Empty;
+        Assert.Equal("b", vm.Selected?.Id);
+    }
+
+    [Fact]
+    public async Task The_sites_summary_adds_up_every_site()
+    {
+        (SitesViewModel vm, _) = await SitesPage(Site("a", "A"), Site("b", "B", up: false, certificateDays: 3));
+        Assert.Equal(["1 de 2", "99%", "20", "600", "3 dias"], vm.Summary.Select(s => s.Value));
+        Assert.Equal("1 fora do ar", vm.Summary[0].Caption);
+        Assert.Equal("140 em 7 dias", vm.Summary[3].Caption);
+        Assert.Equal(("B", Tone.Warning), (vm.Summary[4].Caption, vm.Summary[4].Tone));
+
+        (SitesViewModel empty, _) = await SitesPage();
+        Assert.Empty(empty.Summary);
+        Assert.Null(empty.Selected);
+        Assert.False(empty.HasNoMatch);
+        Assert.True(empty.ShowEmpty);
+    }
+
+    [Fact]
+    public async Task With_many_sites_the_overview_card_names_the_problems_and_counts_the_rest()
+    {
+        SiteOverview[] sites = [.. Enumerable.Range(1, 11).Select(i => Site($"s{i}", $"Site {i}")), Site("down", "Fora", up: false)];
+        (SitesViewModel vm, _) = await SitesPage(sites);
+
+        Assert.Equal("11 de 12", vm.CardHeadline);
+        Assert.Equal(["Fora", "Site 1", "Site 2", "Site 3", "Site 4"], vm.CardLines.Skip(2).Take(SitesViewModel.CardSites).Select(l => l.Label));
+        Assert.Equal(new CardLine("Outros sites", "+7"), vm.CardLines[2 + SitesViewModel.CardSites]);
+    }
+
     [Fact]
     public async Task Health_masks_numbers_and_compares_with_the_average()
     {
