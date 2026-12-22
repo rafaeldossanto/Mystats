@@ -171,6 +171,30 @@ internal sealed class FakeQuery<T>(T value) : IFinanceOverviewQuery, IAiOverview
     Task<HealthOverview> IHealthOverviewQuery.GetAsync(CancellationToken cancellationToken) => Get<HealthOverview>();
 }
 
+/// <summary>The sales of the sites: none until a test gives some.</summary>
+internal sealed class FakeSales(params SiteSales[] sites) : ISalesOverviewQuery
+{
+    public SalesOverview Value { get; set; } = new(sites);
+
+    /// <summary>A site that sold something in the last days before the <see cref="Harness"/> clock.</summary>
+    public static SiteSales Of(string site, decimal gross, decimal refunds, decimal fees, int count, string currency = "BRL")
+    {
+        var total = new SalesTotal(gross, refunds, fees, gross - refunds - fees, count);
+        return new SiteSales(site, currency, total, total,
+            [new DailyPoint<decimal>("2026-12-01", 0), new DailyPoint<decimal>("2026-12-02", total.Net)]);
+    }
+
+    public Task<SalesOverview> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult(Value);
+}
+
+/// <summary>A Stripe that accepts every key, or says what is wrong with it.</summary>
+internal sealed class FakeSalesKeyCheck : Mystats.Sources.Sites.Sales.ISalesKeyCheck
+{
+    public string? Problem { get; set; }
+
+    public Task<string?> ProblemAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(Problem);
+}
+
 /// <summary>The sign-out requests of remote mode, with a "server" that answers at once (or never, or cannot be reached).</summary>
 internal sealed class FakeSignOutRequestStore : ISignOutRequestStore
 {

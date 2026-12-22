@@ -5,12 +5,13 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Mystats.Core.Collection;
 using Mystats.Core.Config;
+using Mystats.Data.Documents;
 
 namespace Mystats.Sources.Sites.Analytics;
 
 /// <summary>
-/// The Cloudflare GraphQL Analytics API (<c>POST https://api.cloudflare.com/client/v4/graphql</c>, bearer token): two
-/// queries, one per dataset, one site at a time.
+/// The Cloudflare GraphQL Analytics API (<c>POST https://api.cloudflare.com/client/v4/graphql</c>, bearer token): one
+/// query per dataset, one site at a time.
 /// <para>
 /// Failures that stop the whole run (token refused, rate limit, network, an unreadable answer) are a
 /// <see cref="CollectorException"/> with a fixed Portuguese message. A GraphQL <c>errors</c> array in an HTTP 200 answer
@@ -31,12 +32,31 @@ internal sealed class CloudflareClient
     private const string ZoneQuery =
         "query ($zoneTag: string, $from: Date!, $to: Date!) { viewer { zones(filter: { zoneTag: $zoneTag }) { "
         + "httpRequests1dGroups(limit: 40, filter: { date_geq: $from, date_leq: $to }, orderBy: [date_ASC]) { "
-        + "dimensions { date } sum { requests pageViews bytes } uniq { uniques } } } } }";
+        + "dimensions { date } sum { requests bytes countryMap { clientCountryName requests } } uniq { uniques } } } } }";
 
+    // What a page needs to be drawn, in Cloudflare's names. "requestSource: eyeball" leaves out what Cloudflare itself asked for.
+    private const string BrowsersQuery =
+        "query ($zoneTag: string, $from: Date!, $to: Date!) { viewer { zones(filter: { zoneTag: $zoneTag }) { "
+        + "pages: httpRequestsAdaptiveGroups(limit: 10000, filter: { date_geq: $from, date_leq: $to, requestSource: \"eyeball\", "
+        + "clientRequestHTTPMethodName: \"GET\", edgeResponseStatus: 200, edgeResponseContentTypeName: \"html\", "
+        + "verifiedBotCategory: \"\", userAgentBrowser_neq: \"Unknown\" }, orderBy: [count_DESC]) { "
+        + "count sum { visits } avg { sampleInterval } dimensions { date userAgent clientRequestPath } } "
+        + "assets: httpRequestsAdaptiveGroups(limit: 10000, filter: { date_geq: $from, date_leq: $to, requestSource: \"eyeball\", "
+        + "edgeResponseStatus_in: [200, 304], "
+        + "edgeResponseContentTypeName_in: [\"css\", \"js\", \"png\", \"jpeg\", \"webp\", \"svg\", \"gif\", \"ico\", \"ttf\", \"woff\", \"woff2\"] }, "
+        + "orderBy: [count_DESC]) { count dimensions { date userAgent } } } } }";
+
+    // The countries, the pages and the origins are the same dataset again, under aliases: a row per day and country, page or origin.
     private const string WebAnalyticsQuery =
         "query ($accountTag: string, $siteTag: string, $from: Date!, $to: Date!) { viewer { accounts(filter: { accountTag: $accountTag }) { "
         + "rumPageloadEventsAdaptiveGroups(limit: 40, filter: { siteTag: $siteTag, date_geq: $from, date_leq: $to }, orderBy: [date_ASC]) { "
-        + "count sum { visits } dimensions { date } } } } }";
+        + "count sum { visits } dimensions { date } } "
+        + "countries: rumPageloadEventsAdaptiveGroups(limit: 5000, filter: { siteTag: $siteTag, date_geq: $from, date_leq: $to }, orderBy: [date_ASC]) { "
+        + "count dimensions { date countryName } } "
+        + "pages: rumPageloadEventsAdaptiveGroups(limit: 5000, filter: { siteTag: $siteTag, date_geq: $from, date_leq: $to }, orderBy: [count_DESC]) { "
+        + "count dimensions { date requestPath } } "
+        + "referrers: rumPageloadEventsAdaptiveGroups(limit: 5000, filter: { siteTag: $siteTag, date_geq: $from, date_leq: $to }, orderBy: [count_DESC]) { "
+        + "sum { visits } dimensions { date refererHost } } } } }";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -82,10 +102,52 @@ internal sealed class CloudflareClient
                 return null;
             }
 
-            days.Add(new ZoneDay(day, group.Sum?.Requests ?? 0, group.Sum?.PageViews ?? 0, group.Uniq?.Uniques ?? 0, group.Sum?.Bytes ?? 0));
+            days.Add(new ZoneDay(day, group.Sum?.Requests ?? 0, group.Uniq?.Uniques ?? 0, group.Sum?.Bytes ?? 0,
+                Countries((group.Sum?.Countries ?? []).Select(c => (c.Country, c.Requests)))));
         }
 
         return days;
+    }
+
+    /// <summary>
+    /// The visits of browsers from the zone dataset <c>httpRequestsAdaptiveGroups</c>, robots left out (<see cref="BrowserVisits"/>);
+    /// <c>null</c> on a GraphQL error. Cloudflare samples a longer window more, so the caller asks for a few days at a time.
+    /// </summary>
+    public async Task<IReadOnlyList<BrowserDay>?> GetBrowserDaysAsync(string zoneTag, DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        GraphQlEnvelope<ZoneAnalyticsData> answer = await PostAsync<ZoneAnalyticsData>(
+            BrowsersQuery, new Dictionary<string, string> { ["zoneTag"] = zoneTag, ["from"] = DayKey.ToText(from), ["to"] = DayKey.ToText(to) },
+            cancellationToken).ConfigureAwait(false);
+
+        if (answer.HasErrors || answer.Data?.Viewer?.Zones?.FirstOrDefault() is not { Pages: { } pages, Assets: { } assets })
+        {
+            return null;
+        }
+
+        var pageRows = new List<PageRow>(pages.Count);
+        foreach (AdaptiveGroup group in pages)
+        {
+            if (!TryDay(group.Dimensions, out string day))
+            {
+                return null;
+            }
+
+            pageRows.Add(new PageRow(day, group.Dimensions!.UserAgent ?? "", group.Dimensions.ZonePath ?? "", group.Count ?? 0,
+                group.Sum?.Visits ?? 0, group.Average?.SampleInterval ?? 1));
+        }
+
+        var assetRows = new List<AssetRow>(assets.Count);
+        foreach (AdaptiveGroup group in assets)
+        {
+            if (!TryDay(group.Dimensions, out string day))
+            {
+                return null;
+            }
+
+            assetRows.Add(new AssetRow(day, group.Dimensions!.UserAgent ?? "", group.Count ?? 0));
+        }
+
+        return BrowserVisits.Count(pageRows, assetRows);
     }
 
     /// <summary>The Web Analytics dataset <c>rumPageloadEventsAdaptiveGroups</c> of one site; <c>null</c> on a GraphQL error.</summary>
@@ -97,27 +159,44 @@ internal sealed class CloudflareClient
             new Dictionary<string, string> { ["accountTag"] = accountTag, ["siteTag"] = siteTag, ["from"] = DayKey.ToText(from), ["to"] = DayKey.ToText(to) },
             cancellationToken).ConfigureAwait(false);
 
-        List<WebAnalyticsDayGroup>? groups = answer.HasErrors ? null : answer.Data?.Viewer?.Accounts?.FirstOrDefault()?.Days;
-        if (groups is null)
+        AccountNode? account = answer.HasErrors ? null : answer.Data?.Viewer?.Accounts?.FirstOrDefault();
+        if (account?.Days is not { } groups)
         {
             return null;
         }
 
+        ILookup<string?, AdaptiveGroup> countries = ByDate(account.Countries);
+        ILookup<string?, AdaptiveGroup> pages = ByDate(account.Pages);
+        ILookup<string?, AdaptiveGroup> referrers = ByDate(account.Referrers);
+
         var days = new List<WebAnalyticsDay>(groups.Count);
-        foreach (WebAnalyticsDayGroup group in groups)
+        foreach (AdaptiveGroup group in groups)
         {
             if (!TryDay(group.Dimensions, out string day))
             {
                 return null;
             }
 
-            days.Add(new WebAnalyticsDay(day, group.Sum?.Visits ?? 0, group.Count ?? 0));
+            days.Add(new WebAnalyticsDay(day, group.Sum?.Visits ?? 0, group.Count ?? 0,
+                Countries(countries[group.Dimensions!.Date].Select(c => (c.Dimensions?.Country, c.Count))),
+                TrafficRows.Pages(pages[group.Dimensions.Date].Select(p => (p.Dimensions?.Path, p.Count))),
+                TrafficRows.Referrers(referrers[group.Dimensions.Date].Select(r => (r.Dimensions?.Referrer, r.Sum?.Visits)))));
         }
 
         return days;
     }
 
-    private static bool TryDay(DateDimension? dimension, out string day)
+    private static ILookup<string?, AdaptiveGroup> ByDate(List<AdaptiveGroup>? groups) =>
+        (groups ?? []).ToLookup(g => g.Dimensions?.Date, StringComparer.Ordinal);
+
+    /// <summary>The countries with traffic, one line each; a row without a country is left out.</summary>
+    private static List<SiteCountryDocument> Countries(IEnumerable<(string? Country, long? Count)> rows) => rows
+        .Where(r => r is { Country.Length: > 0, Count: > 0 })
+        .GroupBy(r => r.Country!, StringComparer.Ordinal)
+        .Select(g => new SiteCountryDocument { Country = g.Key, Count = g.Sum(r => r.Count!.Value) })
+        .ToList();
+
+    private static bool TryDay(GroupDimensions? dimension, out string day)
     {
         day = "";
         if (dimension?.Date is not { } text

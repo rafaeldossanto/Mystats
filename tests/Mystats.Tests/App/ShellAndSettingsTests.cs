@@ -24,11 +24,11 @@ public class ShellViewModelTests
             Ai = new FakeQuery<AiOverview>(Samples.Ai());
             var finance = new FinanceViewModel(Finance, H.Context);
             var ai = new AiViewModel(Ai, H.Context);
-            var sites = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), H.Context);
+            var sites = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), new FakeSales(), H.Context);
             var health = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), H.Context);
             Sink = new FakeAlertSink();
             Alerts = new AlertsViewModel(finance, ai, sites, health, H.Hub, H.Settings, H.Time, [], Sink, H.Navigation);
-            SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), new FakeStravaAccount(), H.Control, H.RemoteSignOut);
+            SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), new FakeStravaAccount(), H.Control, H.RemoteSignOut, new SiteKeyStore(H.Vault), new FakeSalesKeyCheck());
             Shell = new ShellViewModel(
                 H.Settings, H.Secrets, Connector, H.Control, H.Hub, new SyncDispatcher(), H.Time, Clipboard, H.Navigation, H.Display,
                 new OverviewViewModel(finance, ai, sites, health, Alerts, H.Navigation), finance, ai, sites, health, SettingsPage);
@@ -193,6 +193,51 @@ public class ShellViewModelTests
         rig.H.Navigation.GoTo(AppPage.Settings);
         Assert.Equal(AppPage.Settings, rig.Shell.SelectedNav.Page);
         Assert.IsType<SettingsViewModel>(rig.Shell.CurrentContent);
+
+        rig.Shell.OpenSitesCommand.Execute(null);
+        ((SitesViewModel)rig.Shell.CurrentContent).OpenSettingsCommand.Execute(null);
+        Assert.Equal(AppPage.Settings, rig.Shell.SelectedNav.Page);
+        Assert.Equal(SettingsArea.Sites, rig.SettingsPage.SelectedSection.Area);
+    }
+
+    [Fact]
+    public async Task Sites_is_a_space_of_its_own_and_leaving_it_goes_back_to_the_page_before()
+    {
+        var rig = new Rig();
+        await rig.Shell.StartAsync();
+        Assert.DoesNotContain(rig.Shell.NavItems, n => n.Page == AppPage.Sites);
+        rig.Shell.SelectedPanelNav = rig.Shell.NavItems.Single(n => n.Page == AppPage.Health);
+
+        rig.Shell.OpenSitesCommand.Execute(null);
+
+        Assert.True(rig.Shell.IsSitesPage);
+        Assert.Equal(AppPage.Sites, rig.H.Navigation.Current);
+        Assert.IsType<SitesViewModel>(rig.Shell.CurrentContent);
+        Assert.Null(rig.Shell.SelectedPanelNav);
+
+        // The pill navigation writes null when it loses its selection: the space stays open.
+        rig.Shell.SelectedPanelNav = null;
+        Assert.True(rig.Shell.IsSitesPage);
+
+        rig.Shell.BackToPanelCommand.Execute(null);
+
+        Assert.False(rig.Shell.IsSitesPage);
+        Assert.Equal(AppPage.Health, rig.H.Navigation.Current);
+        Assert.Equal(AppPage.Health, rig.Shell.SelectedPanelNav?.Page);
+    }
+
+    [Fact]
+    public async Task A_link_from_another_page_opens_the_sites_space_too()
+    {
+        var rig = new Rig();
+        await rig.Shell.StartAsync();
+
+        rig.H.Navigation.GoTo(AppPage.Sites);
+        Assert.True(rig.Shell.IsSitesPage);
+
+        rig.H.Navigation.GoTo(AppPage.Settings);
+        Assert.False(rig.Shell.IsSitesPage);
+        Assert.Equal(AppPage.Settings, rig.Shell.SelectedPanelNav?.Page);
     }
 
     [Fact]
@@ -228,8 +273,8 @@ public class ShellViewModelTests
 
 public class SettingsViewModelTests
 {
-    private static SettingsViewModel Create(Harness h, FakeStartup? startup = null, FakeHealthAccount? health = null, FakeStravaAccount? strava = null) =>
-        new(h.Settings, h.Secrets, startup ?? new FakeStartup(), h.Display, health ?? new FakeHealthAccount(), strava ?? new FakeStravaAccount(), h.Control, h.RemoteSignOut);
+    private static SettingsViewModel Create(Harness h, FakeStartup? startup = null, FakeHealthAccount? health = null, FakeStravaAccount? strava = null, FakeSalesKeyCheck? stripe = null) =>
+        new(h.Settings, h.Secrets, startup ?? new FakeStartup(), h.Display, health ?? new FakeHealthAccount(), strava ?? new FakeStravaAccount(), h.Control, h.RemoteSignOut, new SiteKeyStore(h.Vault), stripe ?? new FakeSalesKeyCheck());
 
     [Fact]
     public async Task Signing_in_with_strava_updates_the_state_and_refreshes_only_strava()
@@ -499,7 +544,8 @@ public class SettingsViewModelTests
         SettingsViewModel vm = Create(h);
 
         vm.Sources.Single(s => s.Id == SourceIds.Health).Enabled = false;
-        vm.Sources.Single(s => s.Id == SourceIds.Ai).IntervalMinutes = "2,5";
+        SourceSettingRow ai = vm.Sources.Single(s => s.Id == SourceIds.Ai);
+        ai.Interval = ai.Intervals.Single(i => i.Value == TimeSpan.FromMinutes(15));
         vm.PluggyItemIds = "item-1\nitem-2, item-1";
         vm.AddSiteCommand.Execute(null);
         vm.Sites[0].Id = "meu-site";
@@ -510,7 +556,7 @@ public class SettingsViewModelTests
         Assert.False(vm.MessageIsError);
         MystatsSettings saved = h.Settings.Current;
         Assert.False(saved.GetSource(SourceIds.Health).Enabled);
-        Assert.Equal(TimeSpan.FromMinutes(2.5), saved.GetSource(SourceIds.Ai).Interval);
+        Assert.Equal(TimeSpan.FromMinutes(15), saved.GetSource(SourceIds.Ai).Interval);
         Assert.Equal(["item-1", "item-2"], saved.Finance.PluggyItemIds);
         SiteSettings site = Assert.Single(saved.Sites);
         Assert.Equal("meu-site", site.Name);
@@ -537,17 +583,306 @@ public class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task A_bad_interval_is_refused()
+    public async Task A_source_applies_at_once_and_offers_its_default_the_usual_intervals_and_the_one_in_use()
+    {
+        var h = new Harness(new MystatsSettings().WithSource(SourceIds.Finance, new SourceSettings { Interval = TimeSpan.FromMinutes(90) }));
+        SettingsViewModel vm = Create(h);
+
+        Assert.Equal("6 horas (padrão)", vm.FinanceSource.Intervals[0].Text);
+        Assert.Equal("1 h 30 min", vm.FinanceSource.Interval!.Text);
+        Assert.DoesNotContain(vm.FinanceSource.Intervals, i => i.Value < TimeSpan.FromMinutes(15));
+        Assert.Contains(vm.UptimeSource.Intervals, i => i.Value == TimeSpan.FromMinutes(1));
+
+        vm.FinanceSource.Interval = vm.FinanceSource.Intervals[0];
+        vm.StravaSource.Enabled = false;
+        await Task.Delay(30, TestContext.Current.CancellationToken);
+
+        Assert.Null(h.Settings.Current.GetSource(SourceIds.Finance).Interval);
+        Assert.False(h.Settings.Current.GetSource(SourceIds.Strava).Enabled);
+        Assert.False(vm.HasChanges);
+    }
+
+    [Fact]
+    public async Task Typing_shows_the_save_bar_until_it_is_saved_discarded_or_undone()
     {
         var h = new Harness();
         SettingsViewModel vm = Create(h);
-        vm.Sources[0].IntervalMinutes = "abc";
-        await vm.SaveCommand.ExecuteAsync(null);
-        Assert.True(vm.MessageIsError);
+        Assert.False(vm.ShowsSaveBar);
 
-        vm.Sources[0].IntervalMinutes = "0";
+        vm.PluggyItemIds = "item-1";
+        Assert.True(vm.HasChanges);
+        vm.PluggyItemIds = string.Empty;
+        Assert.False(vm.HasChanges);
+
+        vm.PluggyItemIds = "item-1";
+        vm.DiscardCommand.Execute(null);
+        Assert.Equal(string.Empty, vm.PluggyItemIds);
+        Assert.False(vm.ShowsSaveBar);
+
+        vm.PluggyItemIds = "item-1";
         await vm.SaveCommand.ExecuteAsync(null);
+        Assert.False(vm.HasChanges);
+        Assert.True(vm.ShowsSaveBar);
+        Assert.Equal("Alterações salvas.", vm.Message);
+
+        vm.Show(SettingsArea.Ai);
+        Assert.False(vm.ShowsSaveBar);
+    }
+
+    [Fact]
+    public async Task A_new_site_gets_its_id_from_the_name_and_https_in_front_of_the_address()
+    {
+        var h = new Harness();
+        SettingsViewModel vm = Create(h);
+
+        foreach (string url in new[] { "loja.example.com", "https://outra.example.com/" })
+        {
+            vm.AddSiteCommand.Execute(null);
+            Assert.False(vm.HasChanges && vm.Sites.Count == 1);
+            vm.Sites[0].Name = "Loja São João";
+            vm.Sites[0].Url = url;
+        }
+
+        vm.AddSiteCommand.Execute(null); // left blank
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.False(vm.MessageIsError, vm.Message);
+        Assert.Equal(["loja-sao-joao", "loja-sao-joao-2"], h.Settings.Current.Sites.Select(s => s.Id).Order());
+        Assert.Contains(h.Settings.Current.Sites, s => s.Url == "https://loja.example.com");
+        Assert.Equal(2, vm.Sites.Count);
+        Assert.All(vm.Sites, s => Assert.False(s.IsNew || s.IsEditing));
+    }
+
+    [Fact]
+    public async Task Saving_keeps_the_cloudflare_account_of_the_sites()
+    {
+        var site = new SiteSettings { Id = "blog", Name = "Blog", Url = "https://blog.example.com", WebAnalyticsSiteTag = "tag", CloudflareAccountId = "account" };
+        var h = new Harness(new MystatsSettings { Sites = [site] });
+        SettingsViewModel vm = Create(h);
+        Assert.Equal("conta visitas", vm.Sites[0].VisitsText);
+
+        vm.AddSiteCommand.Execute(null);
+        Assert.Equal("account", vm.Sites[0].AccountId);
+        vm.Sites[0].Url = "novo.example.com";
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Contains(site, h.Settings.Current.Sites);
+        SiteSettings added = h.Settings.Current.Sites.Single(s => s.Id != "blog");
+        Assert.Equal(("novo-example-com", "novo.example.com"), (added.Id, added.Name));
+        Assert.Null(added.CloudflareAccountId);
+
+        vm.Sites.Single(s => s.Id == "blog").AccountId = string.Empty;
+        Assert.Equal("falta o ID da conta", vm.Sites.Single(s => s.Id == "blog").VisitsText);
+    }
+
+    private static MystatsSettings TwoSites() => new()
+    {
+        Sites = [new SiteSettings { Id = "loja", Name = "Loja", Url = "https://loja.example.com" }, new SiteSettings { Id = "blog", Name = "Blog", Url = "https://blog.example.com" }],
+    };
+
+    [Fact]
+    public async Task The_stripe_key_of_a_site_goes_straight_to_the_vault_and_starts_a_read()
+    {
+        var h = new Harness(TwoSites());
+        SettingsViewModel vm = Create(h);
+        Assert.False(vm.SellsSomething); // nothing about sales until a site has a key
+        SecretFieldViewModel key = vm.Sites[0].StripeKey!;
+
+        key.NewValue = " rk_live_fake_1 ";
+        await key.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal("rk_live_fake_1", h.Vault.Read("StripeKey:loja"));
+        Assert.Null(h.Vault.Read("StripeKey:blog"));
+        Assert.Equal((true, "configurado (cofre)", string.Empty, string.Empty), (key.IsConfigured, key.StatusText, key.NewValue, key.Progress));
+        Assert.True(vm.SellsSomething);
+        Assert.False(vm.HasChanges);
+        Assert.Equal([SourceIds.SitesSales], h.Control.Refreshed);
+        Assert.DoesNotContain("rk_live", System.Text.Json.JsonSerializer.Serialize(h.Settings.Current, JsonSettingsStore.JsonOptions), StringComparison.Ordinal);
+
+        SettingsViewModel again = Create(h);
+        again.EditSiteCommand.Execute(again.Sites[0]);
+        Assert.True(again.Sites[0].ShowsSales);
+        again.EditSiteCommand.Execute(again.Sites[1]);
+        Assert.False(again.Sites[1].ShowsSales);
+    }
+
+    [Fact]
+    public async Task A_stripe_key_with_a_problem_is_not_stored_and_stays_typed()
+    {
+        var h = new Harness(TwoSites());
+        var stripe = new FakeSalesKeyCheck { Problem = "Esta chave é do modo de teste." };
+        SecretFieldViewModel key = Create(h, stripe: stripe).Sites[0].StripeKey!;
+
+        key.NewValue = "rk_test_fake_1";
+        await key.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(("Esta chave é do modo de teste.", "rk_test_fake_1", false), (key.Message, key.NewValue, key.IsConfigured));
+        Assert.Null(h.Vault.Read("StripeKey:loja"));
+
+        stripe.Problem = null;
+        await key.SaveCommand.ExecuteAsync(null);
+        Assert.Equal((string.Empty, true), (key.Message, key.IsConfigured));
+    }
+
+    [Fact]
+    public async Task A_removed_site_takes_its_stripe_key_with_it_once_saved()
+    {
+        var h = new Harness(TwoSites());
+        h.Vault.Write("StripeKey:loja", "rk_live_fake_1");
+        h.Vault.Write("StripeKey:blog", "rk_live_fake_2");
+        SettingsViewModel vm = Create(h);
+
+        vm.RemoveSiteCommand.Execute(vm.Sites[0]);
+        Assert.NotNull(h.Vault.Read("StripeKey:loja"));
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(h.Vault.Read("StripeKey:loja"));
+        Assert.NotNull(h.Vault.Read("StripeKey:blog"));
+        Assert.Equal("Alterações salvas.", vm.Message);
+
+        vm.AddSiteCommand.Execute(null);
+        Assert.Null(vm.Sites[0].StripeKey); // a new site is saved first
+    }
+
+    [Fact]
+    public async Task A_problem_opens_the_section_and_the_site_it_is_in()
+    {
+        var h = new Harness();
+        SettingsViewModel vm = Create(h);
+        vm.AddSiteCommand.Execute(null);
+        SiteRow site = vm.Sites[0];
+        site.Name = "Loja";
+        site.Url = "sem endereço";
+        vm.EditSiteCommand.Execute(site);
+        Assert.False(site.IsEditing);
+        vm.Show(SettingsArea.General);
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(SettingsArea.Sites, vm.SelectedSection.Area);
+        Assert.True(site.IsEditing);
+        Assert.NotEqual(string.Empty, site.Error);
+        Assert.Contains("Loja", vm.Message);
+
+        site.Url = "loja.example.com";
+        Assert.Equal(string.Empty, site.Error);
+        Assert.False(vm.MessageIsError);
+        vm.RemoveSiteCommand.Execute(site);
+        Assert.False(vm.HasChanges);
+    }
+
+    [Fact]
+    public void The_list_of_sites_is_searched_by_name_and_address_when_it_is_long()
+    {
+        SiteSettings[] sites = [.. Enumerable.Range(1, 9).Select(i => new SiteSettings { Id = $"s{i}", Name = i == 4 ? "Portfólio" : $"Site {i}", Url = $"https://n{i}.example.com" })];
+        SettingsViewModel vm = Create(new Harness(new MystatsSettings { Sites = sites }));
+        Assert.True(vm.ShowsSiteSearch);
+        Assert.False(Create(new Harness(new MystatsSettings { Sites = sites[..8] })).ShowsSiteSearch);
+
+        vm.SiteSearch = "portfolio";
+        Assert.Equal(["s4"], vm.Sites.Where(s => s.IsShown).Select(s => s.Id));
+        vm.SiteSearch = "n7.";
+        Assert.Equal(["s7"], vm.Sites.Where(s => s.IsShown).Select(s => s.Id));
+        vm.SiteSearch = string.Empty;
+        Assert.All(vm.Sites, s => Assert.True(s.IsShown));
+    }
+
+    [Fact]
+    public async Task The_menu_says_what_each_section_still_needs()
+    {
+        var h = new Harness();
+        SettingsViewModel vm = Create(h);
+        string State(SettingsArea area) => vm.Sections.Single(s => s.Area == area).State;
+
+        Assert.Equal("falta a credencial", State(SettingsArea.Finance));
+        foreach (SecretFieldViewModel secret in vm.PluggySecrets.Concat(vm.GoogleSecrets))
+        {
+            secret.NewValue = "value";
+            secret.SaveCommand.Execute(null);
+        }
+
+        Assert.Equal("falta a conexão", State(SettingsArea.Finance));
+        Assert.Equal("falta entrar", State(SettingsArea.Health));
+        vm.PluggyItemIds = "item-1";
+        await vm.SaveCommand.ExecuteAsync(null);
+        await vm.SignInGoogleCommand.ExecuteAsync(null);
+        Assert.Equal("pronto", State(SettingsArea.Finance));
+        Assert.Equal("pronto", State(SettingsArea.Health));
+
+        vm.FinanceSource.Enabled = false;
+        Assert.Equal("desligado", State(SettingsArea.Finance));
+
+        vm.RemoteCollection = true;
+        Assert.Equal("no servidor", State(SettingsArea.Finance));
+        Assert.Equal("pronto", State(SettingsArea.Ai));
+        vm.Show(SettingsArea.Finance);
+        Assert.NotEqual(string.Empty, vm.Notice);
+        vm.Show(SettingsArea.Database);
+        Assert.Equal(string.Empty, vm.Notice);
+    }
+
+    [Fact]
+    public void The_page_always_shows_a_section()
+    {
+        SettingsViewModel vm = Create(new Harness());
+        vm.Show(SettingsArea.Sites);
+        vm.SelectedSection = null!;
+        Assert.Equal(SettingsArea.Sites, vm.SelectedSection.Area);
+    }
+
+    [Fact]
+    public void Removing_a_secret_asks_first_and_changing_it_can_be_given_up()
+    {
+        var h = new Harness();
+        h.Secrets.Set(SecretKey.CloudflareApiToken, "vault-secret-value");
+        SecretFieldViewModel field = Create(h).CloudflareSecrets.Single();
+        Assert.False(field.IsEditing);
+
+        field.EditCommand.Execute(null);
+        field.NewValue = "typed";
+        field.CancelCommand.Execute(null);
+        Assert.False(field.IsEditing);
+        Assert.Equal(string.Empty, field.NewValue);
+
+        field.AskRemovalCommand.Execute(null);
+        Assert.True(field.IsConfirmingRemoval);
+        field.CancelCommand.Execute(null);
+        Assert.Equal("vault-secret-value", h.Secrets.Get(SecretKey.CloudflareApiToken)!.Reveal());
+
+        field.AskRemovalCommand.Execute(null);
+        field.RemoveCommand.Execute(null);
+        Assert.False(field.IsConfirmingRemoval);
+        Assert.True(field.IsEditing);
+    }
+
+    [Fact]
+    public async Task The_sleep_goal_and_demonstration_mode_apply_at_once()
+    {
+        var h = new Harness(new MystatsSettings { Health = new HealthSettings { SleepGoalMinutes = 440 } });
+        SettingsViewModel vm = Create(h);
+        Assert.Equal("7 h 20 min", vm.SleepGoal!.Text);
+
+        vm.SleepGoal = vm.SleepGoals.Single(g => g.Minutes == 450);
+        vm.DemoMode = true;
+        await Task.Delay(30, TestContext.Current.CancellationToken);
+
+        Assert.Equal(450, h.Settings.Current.Health.SleepGoalMinutes);
+        Assert.True(h.Settings.Current.DemoMode);
+    }
+
+    [Fact]
+    public async Task A_switch_that_cannot_be_saved_goes_back()
+    {
+        var h = new Harness();
+        SettingsViewModel vm = Create(h);
+        h.Settings.Failure = new IOException("disk");
+
+        vm.CloseToTray = false;
+        await Task.Delay(30, TestContext.Current.CancellationToken);
+
+        Assert.True(vm.CloseToTray);
         Assert.True(vm.MessageIsError);
+        Assert.True(vm.ShowsSaveBar);
     }
 
     [Fact]

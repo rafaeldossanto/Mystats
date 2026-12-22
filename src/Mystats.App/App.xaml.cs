@@ -3,8 +3,6 @@ using Mystats.App.Infrastructure;
 using Mystats.App.ViewModels;
 using Mystats.Core.Config;
 using Mystats.Core.Updates;
-using LiveChartsCore;
-using LiveChartsCore.SkiaSharpView;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -48,8 +46,6 @@ public partial class App : Application
             Shutdown();
             return;
         }
-
-        LiveCharts.Configure(config => config.AddSkiaSharp().AddDefaultMappers().AddDarkTheme());
 
         _host = MystatsHost.Build(new WpfUiDispatcher(Dispatcher));
         _shell = _host.Services.GetRequiredService<ShellViewModel>();

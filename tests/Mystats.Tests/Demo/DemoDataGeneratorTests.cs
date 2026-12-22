@@ -30,6 +30,10 @@ public class DemoDataGeneratorTests
         Assert.Equal(3, data.AiStatus.Count);
         Assert.Equal(90 * 2, data.SitesDaily.Count);
         Assert.NotEmpty(data.SiteChecks);
+        Assert.Equal(90, data.SiteSales.Count);
+        Assert.Equal("exemplo", Assert.Single(data.SiteSales.Select(s => s.Site).Distinct())); // the other site sells nothing
+        Assert.Contains(data.SiteSales, s => s.Amounts.Count == 0);
+        Assert.All(data.SiteSales.SelectMany(s => s.Amounts), a => Assert.Equal(a.Gross - a.Refunds - a.Fees, a.Net));
         Assert.Equal(90, data.HealthDaily.Count);
         Assert.Equal(SourceIds.All.Count * 5, data.SyncRuns.Count);
     }
@@ -70,6 +74,21 @@ public class DemoDataGeneratorTests
     }
 
     private static readonly string[] DemoCatalogIds = ["exemplo", "portfolio"];
+
+    [Fact]
+    public void Every_day_of_the_sites_has_countries_pages_and_origins()
+    {
+        DemoDataSet data = DemoDataGenerator.Generate(At(20));
+
+        Assert.All(data.SitesDaily, d =>
+        {
+            Assert.NotEmpty(d.Countries!);
+            Assert.Equal("BR", d.Countries!.MaxBy(c => c.Count)!.Country);
+            Assert.All(d.Countries!, c => Assert.True(c.Count > 0));
+            Assert.Equal("/", d.Pages!.MaxBy(p => p.Views)!.Path);
+            Assert.Contains(d.Referrers!, r => r.Host.Length > 0);
+        });
+    }
 
     [Fact]
     public void Money_is_positive_with_two_decimals_and_ids_are_unique()

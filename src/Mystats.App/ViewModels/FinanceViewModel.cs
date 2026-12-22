@@ -151,7 +151,7 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
 
         NetWorthChart = new ChartModel(
             overview.NetWorthSeries.Select(p => PtBr.ShortDay(p.Day)).ToList(),
-            [new ChartSeries("Patrimônio", overview.NetWorthSeries.Select(p => (double?)(double)p.Value).ToList(), Palette.At(0))],
+            [new ChartSeries("Patrimônio", overview.NetWorthSeries.Select(p => (double?)(double)p.Value).ToList(), Palette.Finance)],
             PtBr.MoneyCompact,
             v => PtBr.Money((decimal)v),
             ZeroBased: false);
@@ -160,7 +160,7 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
         CategoryChart = new ChartModel(
             categories.Select(c => c.Category ?? "Sem categoria").ToList(),
             [
-                new ChartSeries("Mês atual", categories.Select(c => (double?)(double)c.Current).ToList(), Palette.At(0)),
+                new ChartSeries("Mês atual", categories.Select(c => (double?)(double)c.Current).ToList(), Palette.Finance),
                 new ChartSeries("Mês anterior", categories.Select(c => (double?)(double)c.Previous).ToList(), Palette.At(6)),
             ],
             PtBr.MoneyCompact,

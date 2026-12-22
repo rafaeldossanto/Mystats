@@ -35,6 +35,7 @@ public class InfrastructureTests(MongoFixture mongo)
             (CollectionNames.AiStatus, "provider", "provider"),
             (CollectionNames.SitesDaily, "site_day", "site,day"),
             (CollectionNames.SitesChecks, "site_at", "site,at"),
+            (CollectionNames.SitesSales, "site_day", "site,day"),
             (CollectionNames.HealthDaily, "day", "day"),
             (CollectionNames.HealthRollupsDaily, "dataType_day", "dataType,day"),
             (CollectionNames.HealthIntraday, "dataType_day", "dataType,day"),

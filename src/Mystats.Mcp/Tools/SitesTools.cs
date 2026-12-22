@@ -31,13 +31,13 @@ public sealed class SitesTools
 
     /// <summary>The sites summary the app shows.</summary>
     [McpServerTool(Name = "sites_overview", Title = "Resumo dos sites", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Cada site: se está no ar, tempo de resposta, dias até o certificado vencer e acessos recentes.")]
+    [Description("Cada site: se está no ar, tempo de resposta, dias até o certificado vencer, acessos recentes e, nos últimos 30 dias, os países, as páginas mais vistas e de onde vieram as visitas.")]
     public async Task<string> Overview(CancellationToken cancellationToken) =>
         McpJson.Write(await _overview.GetAsync(cancellationToken).ConfigureAwait(false));
 
     /// <summary>Analytics per site and day.</summary>
     [McpServerTool(Name = "sites_analytics_daily", Title = "Acessos dos sites por dia", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Visitas, visualizações de página, requisições, visitantes únicos e bytes por site e dia (Cloudflare).")]
+    [Description("Visitas e páginas vistas (sem os robôs reconhecidos), requisições, visitantes únicos e bytes (com robôs) por site e dia (Cloudflare).")]
     public async Task<string> AnalyticsDaily(
         [Description("Dia inicial, yyyy-MM-dd. Padrão: 30 dias antes de to.")] string? from = null,
         [Description("Dia final, yyyy-MM-dd. Padrão: hoje.")] string? to = null,
@@ -50,6 +50,7 @@ public sealed class SitesTools
         List<SitesDailyDocument> items = days
             .Where(d => only is null || string.Equals(d.Site, only, StringComparison.Ordinal))
             .OrderBy(d => d.Day, StringComparer.Ordinal).ThenBy(d => d.Site, StringComparer.Ordinal)
+            .Select(d => d with { Countries = null, Pages = null, Referrers = null }) // dozens of lines a day: sites_overview has them added up
             .ToList();
         return McpJson.WriteList(items, false);
     }

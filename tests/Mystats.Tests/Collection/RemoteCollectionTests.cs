@@ -63,6 +63,7 @@ public sealed class RemoteCollectionTests
 
         var remote = new CollectionSettings { Mode = CollectionMode.Remote };
         Assert.True(remote.RunsInApp(SourceIds.Ai));
+        Assert.True(remote.RunsInApp(SourceIds.SitesSales)); // the Stripe keys are only in this PC's vault
         Assert.False(remote.RunsInApp(SourceIds.Finance));
         Assert.False(remote.RunsInApp(SourceIds.Strava));
 

@@ -78,6 +78,6 @@ O resultado fica em `installer/dist/` (ignorado pelo git).
 
 ## O que o instalador faz e não faz
 
-- Instala em `%LOCALAPPDATA%\Programs\Mystats`, sem administrador, e cria o atalho no menu Iniciar.
+- Instala em `%LOCALAPPDATA%\Programs\Mystats`, sem administrador, e cria o atalho no menu Iniciar e o ícone na área de trabalho. O ícone vem marcado; quem desmarca não o recebe de volta nas atualizações.
 - "Abrir com o Windows" (opcional) cria `Startup\Mystats.lnk` com `--tray`, o mesmo atalho do botão em Configurações.
-- O desinstalador remove o programa e o atalho de inicialização. **Não** apaga `%LOCALAPPDATA%\Mystats`, o cofre do Windows nem o banco. Numa desinstalação interativa ele só pergunta se quer apagar a pasta local, com "Não" como resposta padrão; numa silenciosa nunca apaga.
+- O desinstalador remove o programa, o ícone da área de trabalho e o atalho de inicialização. **Não** apaga `%LOCALAPPDATA%\Mystats`, o cofre do Windows nem o banco. Numa desinstalação interativa ele só pergunta se quer apagar a pasta local, com "Não" como resposta padrão; numa silenciosa nunca apaga.

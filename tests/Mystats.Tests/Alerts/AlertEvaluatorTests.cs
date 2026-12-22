@@ -255,6 +255,20 @@ public class AlertEvaluatorTests
     }
 
     [Fact]
+    public void A_stripe_key_that_was_refused_shows_as_a_late_collection()
+    {
+        var statuses = new Dictionary<string, SourceStatus>
+        {
+            [SourceIds.SitesSales] = Status(SourceIds.SitesSales, SourceState.Error, Noon.AddHours(-4), CollectorErrorKind.Unauthorized),
+        };
+        var intervals = new Dictionary<string, TimeSpan> { [SourceIds.SitesSales] = TimeSpan.FromHours(1) };
+
+        AppAlert alert = Assert.Single(Evaluate(Input(statuses: statuses, intervals: intervals)));
+
+        Assert.Equal((AlertKind.StaleCollection, AlertArea.Sites, "stale:sites.sales"), (alert.Kind, alert.Area, alert.Key));
+    }
+
+    [Fact]
     public void A_strava_login_problem_says_nothing_when_strava_is_off()
     {
         var statuses = new Dictionary<string, SourceStatus>

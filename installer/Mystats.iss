@@ -57,6 +57,8 @@ en.AskRemoveData=Also delete the local Mystats settings and files in:%n%n%1%n%nT
 ptbr.AskRemoveData=Apagar também as configurações e os arquivos locais do Mystats em:%n%n%1%n%nO banco (MongoDB) e as credenciais do Gerenciador de Credenciais do Windows não são mexidos. Apagar os arquivos locais?
 
 [Tasks]
+; Ticked unless the user unticks it: the icon on the desktop is how the app is opened. An update keeps the earlier choice.
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 ; Off unless ticked. It makes the same shortcut the app's own "open with Windows" switch makes.
 Name: "startup"; Description: "{cm:StartWithWindows}"; Flags: unchecked
 
@@ -65,6 +67,7 @@ Source: "out\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs creat
 
 [Icons]
 Name: "{userprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "{cm:AppDescription}"
+Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "{cm:AppDescription}"; Tasks: desktopicon
 ; The very shortcut the app creates (Startup\Mystats.lnk, started with --tray), so the switch in Settings sees it.
 Name: "{userstartup}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: "--tray"; Tasks: startup
 

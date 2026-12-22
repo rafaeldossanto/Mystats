@@ -57,7 +57,7 @@ while ($true) {
     $nav = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $listCond)
     if ($nav) {
         $items = $nav.FindAll([System.Windows.Automation.TreeScope]::Children, $itemCond)
-        if ($items.Count -ge 6 -and -not $nav.Current.IsOffscreen) { break }
+        if ($items.Count -ge 5 -and -not $nav.Current.IsOffscreen) { break }
     }
     if ((Get-Date) -gt $deadline) {
         Save-Window $handle 'timeout'
@@ -67,7 +67,8 @@ while ($true) {
 }
 Start-Sleep -Seconds 8   # first load and charts
 
-$names = @('1-visao-geral', '2-financas', '3-ia', '4-sites', '5-saude', '6-configuracoes')
+# The pages of the panel; Sites (4) is a space of its own, at the end.
+$names = @('1-visao-geral', '2-financas', '3-ia', '5-saude', '6-configuracoes')
 for ($i = 0; $i -lt $names.Count; $i++) {
     $pattern = $items[$i].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
     $pattern.Select()
@@ -76,7 +77,7 @@ for ($i = 0; $i -lt $names.Count; $i++) {
 }
 
 # The workouts section of the health page, at the bottom of its scroll.
-$items[4].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+$items[3].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
 Start-Sleep -Seconds 3
 $scrollCond = New-Object System.Windows.Automation.PropertyCondition(
     [System.Windows.Automation.AutomationElement]::IsScrollPatternAvailableProperty, $true)
@@ -140,6 +141,30 @@ if ($details) {
     Save-Window $handle '1c-visao-geral-aviso'
 } else {
     Write-Warning 'No alert with details was found on the overview.'
+}
+
+# The Sites space, opened by its button on the bar, then with the last site of the list picked.
+function Find-ByName([string] $name) {
+    $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::NameProperty, $name)))
+}
+$open = Find-ByName 'Abrir a página dos sites'
+if (-not $open) { throw 'The button of the Sites space was not found.' }
+$open.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+Start-Sleep -Seconds 4
+Save-Window $handle '4-sites'
+if (-not (Find-ByName 'Voltar ao painel')) { throw 'The Sites space did not open: see 4-sites.png.' }
+
+$siteList = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.AndCondition(
+    $listCond, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Sites')))))
+if (-not $siteList) { throw 'The site list was not found: see 4-sites.png.' }
+$sites = $siteList.FindAll([System.Windows.Automation.TreeScope]::Children, $itemCond)
+if ($sites.Count -gt 1) {
+    $sites[$sites.Count - 1].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Seconds 3
+    Save-Window $handle '4b-sites-escolhido'
+} else {
+    Write-Warning 'The site list has fewer than two sites.'
 }
 
 Stop-Process -Id $proc.Id -Force

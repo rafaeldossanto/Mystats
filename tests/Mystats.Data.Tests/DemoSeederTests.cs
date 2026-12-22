@@ -20,7 +20,7 @@ public class DemoSeederTests(MongoFixture mongo)
         {
             CollectionNames.FinanceAccounts, CollectionNames.FinanceTransactions, CollectionNames.FinanceBills,
             CollectionNames.FinanceInvestments, CollectionNames.FinanceInvestmentTransactions, CollectionNames.FinanceDaily, CollectionNames.AiDaily, CollectionNames.AiStatus,
-            CollectionNames.SitesDaily, CollectionNames.SitesChecks, CollectionNames.HealthDaily, CollectionNames.SyncRuns,
+            CollectionNames.SitesDaily, CollectionNames.SitesChecks, CollectionNames.SitesSales, CollectionNames.HealthDaily, CollectionNames.SyncRuns,
             CollectionNames.StravaActivities, CollectionNames.StravaAthlete,
         })
         {

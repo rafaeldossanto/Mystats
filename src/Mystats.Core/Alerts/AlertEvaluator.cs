@@ -258,7 +258,7 @@ public static class AlertEvaluator
             if (!settings.GetSource(sourceId).Enabled
                 || !input.Statuses.TryGetValue(sourceId, out SourceStatus? status)
                 || status.State is SourceState.Disabled or SourceState.NotConfigured
-                || status is { State: SourceState.Error, LastErrorKind: CollectorErrorKind.Unauthorized }
+                || (status is { State: SourceState.Error, LastErrorKind: CollectorErrorKind.Unauthorized } && sourceId != SourceIds.SitesSales) // a refused Stripe key shows nowhere else
                 || status.LastSuccessAt is not { } last
                 || !input.Intervals.TryGetValue(sourceId, out TimeSpan interval))
             {
@@ -296,6 +296,7 @@ public static class AlertEvaluator
         SourceIds.Finance => (AlertArea.Finance, "Finanças"),
         SourceIds.SitesAnalytics => (AlertArea.Sites, "Acessos dos sites"),
         SourceIds.SitesUptime => (AlertArea.Sites, "Disponibilidade dos sites"),
+        SourceIds.SitesSales => (AlertArea.Sites, "Vendas dos sites (Stripe)"),
         SourceIds.Strava => (AlertArea.Health, "Treinos (Strava)"),
         _ => (AlertArea.Health, "Saúde"),
     };

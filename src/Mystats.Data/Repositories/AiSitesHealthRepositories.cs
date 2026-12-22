@@ -105,6 +105,43 @@ public sealed class SitesDailyRepository : RepositoryBase<SitesDailyDocument>, I
     }
 }
 
+/// <summary>Daily sales per site (<c>sites_sales</c>).</summary>
+public interface ISiteSalesRepository
+{
+    /// <summary>Upserts by (<c>site</c>, <c>day</c>). Returns the number submitted.</summary>
+    Task<int> UpsertAsync(IReadOnlyCollection<SiteSalesDocument> days, CancellationToken cancellationToken = default);
+
+    /// <summary>Documents from <paramref name="fromDay"/> to <paramref name="toDay"/> (both included), all sites, ascending by day.</summary>
+    Task<IReadOnlyList<SiteSalesDocument>> GetRangeAsync(string fromDay, string toDay, CancellationToken cancellationToken = default);
+}
+
+/// <inheritdoc cref="ISiteSalesRepository" />
+public sealed class SiteSalesRepository : RepositoryBase<SiteSalesDocument>, ISiteSalesRepository
+{
+    /// <summary>Creates the repository.</summary>
+    public SiteSalesRepository(MystatsDatabase database)
+        : base(database, CollectionNames.SitesSales)
+    {
+    }
+
+    /// <inheritdoc />
+    public Task<int> UpsertAsync(IReadOnlyCollection<SiteSalesDocument> days, CancellationToken cancellationToken = default) =>
+        UpsertManyAsync(
+            days,
+            d => Builders<SiteSalesDocument>.Filter.And(
+                Builders<SiteSalesDocument>.Filter.Eq(x => x.Site, d.Site),
+                Builders<SiteSalesDocument>.Filter.Eq(x => x.Day, d.Day)),
+            cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<SiteSalesDocument>> GetRangeAsync(string fromDay, string toDay, CancellationToken cancellationToken = default)
+    {
+        FilterDefinitionBuilder<SiteSalesDocument> f = Builders<SiteSalesDocument>.Filter;
+        return await Collection.Find(f.And(f.Gte(x => x.Day, fromDay), f.Lte(x => x.Day, toDay)))
+            .SortBy(x => x.Day).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+}
+
 /// <summary>Site availability checks (<c>sites_checks</c>, TTL 30 days).</summary>
 public interface ISitesCheckRepository
 {

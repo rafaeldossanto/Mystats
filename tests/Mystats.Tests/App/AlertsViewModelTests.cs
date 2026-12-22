@@ -16,7 +16,7 @@ public class AlertsViewModelTests
             H = new Harness(settings);
             Finance = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), H.Context);
             Ai = new AiViewModel(new FakeQuery<AiOverview>(Samples.Ai()), H.Context);
-            Sites = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), H.Context);
+            Sites = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), new FakeSales(), H.Context);
             Health = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), H.Context);
             Sink = new FakeAlertSink();
             Alerts = new AlertsViewModel(Finance, Ai, Sites, Health, H.Hub, H.Settings, H.Time, [], Sink, H.Navigation);
@@ -318,7 +318,7 @@ public class AlertsViewModelTests
     {
         var rig = new Rig();
         var sites = new FakeQuery<SitesOverview>(Samples.Sites());
-        var siteVm = new SitesViewModel(sites, rig.H.Context);
+        var siteVm = new SitesViewModel(sites, new FakeSales(), rig.H.Context);
         var alerts = new AlertsViewModel(rig.Finance, rig.Ai, siteVm, rig.Health, rig.H.Hub, rig.H.Settings, rig.H.Time, [], rig.Sink, rig.H.Navigation);
         await siteVm.RefreshAsync();
         rig.SourceOk(SourceIds.SitesUptime);
@@ -391,7 +391,7 @@ public class AlertsViewModelTests
     public async Task The_notifications_option_in_settings_is_saved_at_once()
     {
         var rig = new Rig();
-        var page = new SettingsViewModel(rig.H.Settings, rig.H.Secrets, new FakeStartup(), rig.H.Display, new FakeHealthAccount(), new FakeStravaAccount(), rig.H.Control, rig.H.RemoteSignOut);
+        var page = new SettingsViewModel(rig.H.Settings, rig.H.Secrets, new FakeStartup(), rig.H.Display, new FakeHealthAccount(), new FakeStravaAccount(), rig.H.Control, rig.H.RemoteSignOut, new SiteKeyStore(rig.H.Vault), new FakeSalesKeyCheck());
         Assert.True(page.NotificationsEnabled);
 
         page.NotificationsEnabled = false;
@@ -404,7 +404,7 @@ public class AlertsViewModelTests
     public async Task Saving_the_settings_page_keeps_the_alert_thresholds()
     {
         var rig = new Rig(new MystatsSettings { Alerts = new AlertSettings { BillDueDays = 5, NotificationsEnabled = false } });
-        var page = new SettingsViewModel(rig.H.Settings, rig.H.Secrets, new FakeStartup(), rig.H.Display, new FakeHealthAccount(), new FakeStravaAccount(), rig.H.Control, rig.H.RemoteSignOut);
+        var page = new SettingsViewModel(rig.H.Settings, rig.H.Secrets, new FakeStartup(), rig.H.Display, new FakeHealthAccount(), new FakeStravaAccount(), rig.H.Control, rig.H.RemoteSignOut, new SiteKeyStore(rig.H.Vault), new FakeSalesKeyCheck());
 
         await page.SaveCommand.ExecuteAsync(null);
 

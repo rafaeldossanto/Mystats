@@ -362,7 +362,7 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
         Display.Health(m.Metric, m.Average30Days),
         new ChartModel(
             m.Series30Days.Select(p => PtBr.ShortDay(p.Day)).ToList(),
-            [new ChartSeries(HealthFormat.Name(m.Metric), m.Series30Days.Select(p => p.Value).ToList(), Palette.At(0))],
+            [new ChartSeries(HealthFormat.Name(m.Metric), m.Series30Days.Select(p => p.Value).ToList(), Palette.Health)],
             v => HealthFormat.Value(m.Metric, v)),
         Display.HideValues ? [] : m.Series30Days.Where(p => p.Value.HasValue).Select(p => p.Value!.Value).ToList(),
         m.Metric == _selected);

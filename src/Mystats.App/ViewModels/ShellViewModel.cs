@@ -54,6 +54,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
     private readonly IClipboardService _clipboard;
     private readonly IReadOnlyList<AreaViewModel> _areas;
     private readonly NavigationState _navigation;
+    private NavItem _lastPanelNav;
     private ITimer? _timer;
     private bool _connecting;
     private bool _connectAgain;
@@ -103,11 +104,12 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
             new NavItem(AppPage.Overview, "Visão geral", overview, "Tudo o que importa hoje, num lugar só."),
             new NavItem(AppPage.Finance, "Finanças", finance, "Saldo, gastos do mês e as próximas contas."),
             new NavItem(AppPage.Ai, "IA", ai, "Quanto você usou de cada assistente e quanto falta para o limite."),
-            new NavItem(AppPage.Sites, "Sites", sites, "Seus sites no ar, certificados e visitas."),
             new NavItem(AppPage.Health, "Saúde", health, "Sono, atividade e treinos, do Google e do Strava."),
-            new NavItem(AppPage.Settings, "Configurações", settingsPage, "Fontes, segredos e preferências."),
+            new NavItem(AppPage.Settings, "Configurações", settingsPage, "O que o app busca e como ele se comporta."),
         ];
+        SitesNav = new NavItem(AppPage.Sites, "Sites", sites, "Seus sites no ar, certificados e visitas.");
         _selectedNav = NavItems[0];
+        _lastPanelNav = NavItems[0];
 
         navigation.PropertyChanged += (_, e) =>
         {
@@ -116,6 +118,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
                 SyncSelection();
             }
         };
+        navigation.SettingsRequested += (_, page) => settingsPage.Show(SettingsSection.For(page));
         foreach (AreaViewModel area in _areas)
         {
             area.DatabaseUnreachable += (_, _) => IsMongoDown = true;
@@ -137,8 +140,14 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
     /// <summary>The notice about a new version (<c>null</c> in tests that do not need it).</summary>
     public UpdateViewModel? Updates { get; }
 
-    /// <summary>The side navigation.</summary>
+    /// <summary>The panel's pages, in the side menu. Sites is not one of them: see <see cref="SitesNav"/>.</summary>
     public IReadOnlyList<NavItem> NavItems { get; }
+
+    /// <summary>
+    /// The Sites space: a second page of the app beside the panel. While it is open the window shows only sites (the side
+    /// menu gives way to the search, the filters and the list of sites) and <see cref="BackToPanelCommand"/> leaves it.
+    /// </summary>
+    public NavItem SitesNav { get; }
 
     /// <summary>The command shown in the "Primeiros passos" and "banco fora do ar" panels.</summary>
     public string ComposeCommandText => ComposeCommand;
@@ -179,8 +188,30 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
     /// <summary>The selected navigation entry.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CurrentContent))]
+    [NotifyPropertyChangedFor(nameof(CurrentArea))]
     [NotifyPropertyChangedFor(nameof(PageSubtitle))]
+    [NotifyPropertyChangedFor(nameof(SelectedPanelNav))]
+    [NotifyPropertyChangedFor(nameof(IsSitesPage))]
     private NavItem _selectedNav;
+
+    /// <summary>
+    /// What the side menu has selected: nothing while the Sites space is open. The list writes <c>null</c> back when it
+    /// loses its selection, which is ignored.
+    /// </summary>
+    public NavItem? SelectedPanelNav
+    {
+        get => IsSitesPage ? null : SelectedNav;
+        set
+        {
+            if (value is not null)
+            {
+                SelectedNav = value;
+            }
+        }
+    }
+
+    /// <summary>Whether the Sites space is open.</summary>
+    public bool IsSitesPage => SelectedNav.Page == AppPage.Sites;
 
     /// <summary>The line under the page title; on the overview it starts with a greeting for the time of day.</summary>
     public string PageSubtitle => SelectedNav.Page == AppPage.Overview
@@ -197,6 +228,17 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>The view model of the page being shown.</summary>
     public object CurrentContent => SelectedNav.Content;
+
+    /// <summary>The area being shown, whose status and "refresh now" are in the header; <c>null</c> on the overview and Settings.</summary>
+    public AreaViewModel? CurrentArea => SelectedNav.Content as AreaViewModel;
+
+    /// <summary>Opens the Sites space.</summary>
+    [RelayCommand]
+    private void OpenSites() => SelectedNav = SitesNav;
+
+    /// <summary>Leaves the Sites space for the panel page that was open before it.</summary>
+    [RelayCommand]
+    private void BackToPanel() => SelectedNav = _lastPanelNav;
 
     /// <summary>Runs the startup sequence. Never throws for the known failures: they become a phase.</summary>
     public async Task StartAsync()
@@ -329,7 +371,15 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         await RefreshAllAsync();
     }
 
-    partial void OnSelectedNavChanged(NavItem value) => _navigation.GoTo(value.Page);
+    partial void OnSelectedNavChanged(NavItem value)
+    {
+        if (value.Page != AppPage.Sites)
+        {
+            _lastPanelNav = value;
+        }
+
+        _navigation.GoTo(value.Page);
+    }
 
     private async Task ApplyOutcomeAsync(ConnectionOutcome outcome)
     {
@@ -405,7 +455,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
 
     private void SyncSelection()
     {
-        NavItem? item = NavItems.FirstOrDefault(n => n.Page == _navigation.Current);
+        NavItem? item = _navigation.Current == AppPage.Sites ? SitesNav : NavItems.FirstOrDefault(n => n.Page == _navigation.Current);
         if (item is not null && !ReferenceEquals(item, SelectedNav))
         {
             SelectedNav = item;

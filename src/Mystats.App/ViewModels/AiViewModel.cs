@@ -13,6 +13,11 @@ namespace Mystats.App.ViewModels;
 /// <param name="Fraction">The bar fill, 0 to 1.</param>
 public sealed record LimitMeter(string Label, double? Percent, string PercentText, string ResetText, Tone Tone, double Fraction);
 
+/// <summary>A reported limit of one AI, for the overview and the foot of the side menu.</summary>
+/// <param name="Name">The AI and the window: "Claude, 5 horas".</param>
+/// <param name="Meter">The limit.</param>
+public sealed record AiLimit(string Name, LimitMeter Meter);
+
 /// <summary>One AI provider block of the AI page.</summary>
 /// <param name="Name">Display name.</param>
 /// <param name="TokensTodayText">Tokens today.</param>
@@ -35,12 +40,6 @@ public sealed record AiProviderBlock(
     string CycleTokensText,
     string SubscriptionText,
     string CostPerMillionText);
-
-/// <summary>A figure of the AI page's summary strip.</summary>
-/// <param name="Label">What it is: "Hoje", "Últimos 30 dias"…</param>
-/// <param name="Value">The figure.</param>
-/// <param name="Caption">A line under it.</param>
-public sealed record AiStat(string Label, string Value, string Caption);
 
 /// <summary>One AI in the 30-day table; its color matches its line in the chart.</summary>
 /// <param name="Name">Display name.</param>
@@ -76,11 +75,12 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
 
     private readonly IAiOverviewQuery _query;
     private IReadOnlyList<AiProviderBlock> _providers = [];
+    private IReadOnlyList<AiLimit> _limits = [];
     private string _tokensTodayText = PtBr.Missing;
     private ChartModel _totalChart = ChartModel.Empty;
     private ChartModel _usageChart = ChartModel.Empty;
     private IReadOnlyList<AiUsageRow> _usageRows = [];
-    private IReadOnlyList<AiStat> _summary = [];
+    private IReadOnlyList<Kpi> _summary = [];
 
     /// <summary>Creates the area.</summary>
     public AiViewModel(IAiOverviewQuery query, AreaContext context)
@@ -99,6 +99,22 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
         get => _providers;
         private set => SetProperty(ref _providers, value);
     }
+
+    /// <summary>Every limit the AIs report, the fullest first.</summary>
+    public IReadOnlyList<AiLimit> Limits
+    {
+        get => _limits;
+        private set
+        {
+            if (SetProperty(ref _limits, value))
+            {
+                OnPropertyChanged(nameof(TopLimit));
+            }
+        }
+    }
+
+    /// <summary>The fullest limit, or <c>null</c> when no AI reports one.</summary>
+    public AiLimit? TopLimit => Limits.Count > 0 ? Limits[0] : null;
 
     /// <summary>Tokens today across every AI.</summary>
     public string TokensTodayText
@@ -129,7 +145,7 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
     }
 
     /// <summary>The summary strip at the top of the page.</summary>
-    public IReadOnlyList<AiStat> Summary
+    public IReadOnlyList<Kpi> Summary
     {
         get => _summary;
         private set => SetProperty(ref _summary, value);
@@ -150,6 +166,11 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
         TokensTodayText = PtBr.Tokens(overview.Total.TokensToday);
         TotalChart = TokensChart("Tokens", overview.Total.Last7Days);
         Providers = overview.Providers.Select(p => Block(p, now)).ToList();
+        Limits = Providers
+            .SelectMany(p => new[] { new AiLimit($"{p.Name}, 5 horas", p.FiveHour), new AiLimit($"{p.Name}, semana", p.Weekly) })
+            .Where(l => l.Meter.Percent.HasValue)
+            .OrderByDescending(l => l.Meter.Percent)
+            .ToList();
         ProjectMonth(overview);
 
         CardHeadline = TokensTodayText;
@@ -191,9 +212,9 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
 
         CardLines = lines;
 
-        // The strip: tokens of the last 7 days, and today against the average of the 6 days before it.
+        // The strip: tokens per day, and today against the average of the 6 days before it.
         IReadOnlyList<DailyPoint<long>> days = overview.Total.Last7Days;
-        CardSpark = days.Select(d => (double)d.Value).ToList();
+        CardSpark = (overview.Total.Last30Days.Count > 0 ? overview.Total.Last30Days : days).Select(d => (double)d.Value).ToList();
         double average = days.Count > 1 ? days.Take(days.Count - 1).Average(d => (double)d.Value) : 0;
         if (average > 0)
         {
@@ -248,7 +269,7 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
     }
 
     /// <summary>The summary strip: today, the last 7 and 30 days, the best day and the days in use.</summary>
-    private static List<AiStat> Stats(IReadOnlyList<DailyPoint<long>> month)
+    private static List<Kpi> Stats(IReadOnlyList<DailyPoint<long>> month)
     {
         long today = month[^1].Value;
         IReadOnlyList<DailyPoint<long>> week = month.TakeLast(7).ToList();
@@ -269,11 +290,11 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
 
         return
         [
-            new AiStat("Hoje", PtBr.Tokens(today), todayCaption),
-            new AiStat("Últimos 7 dias", PtBr.Tokens(weekSum), PtBr.Tokens(weekSum / 7) + " por dia"),
-            new AiStat("Últimos 30 dias", PtBr.Tokens(monthSum), PtBr.Tokens(monthSum / Math.Max(1, month.Count)) + " por dia"),
-            new AiStat("Maior dia", peak is null ? PtBr.Missing : PtBr.Tokens(peak.Value), peak is null ? "nos últimos 30 dias" : PtBr.ShortDay(peak.Day)),
-            new AiStat("Dias com uso", $"{active} de {month.Count}", streak == 1 ? "1 dia seguido" : $"{streak} dias seguidos"),
+            new Kpi("Hoje", PtBr.Tokens(today), todayCaption, Bars: month.TakeLast(14).Select(d => (double)d.Value).ToList()),
+            new Kpi("Últimos 7 dias", PtBr.Tokens(weekSum), PtBr.Tokens(weekSum / 7) + " por dia"),
+            new Kpi("Últimos 30 dias", PtBr.Tokens(monthSum), PtBr.Tokens(monthSum / Math.Max(1, month.Count)) + " por dia"),
+            new Kpi("Maior dia", peak is null ? PtBr.Missing : PtBr.Tokens(peak.Value), peak is null ? "nos últimos 30 dias" : PtBr.ShortDay(peak.Day)),
+            new Kpi("Dias com uso", $"{active} de {month.Count}", streak == 1 ? "1 dia seguido" : $"{streak} dias seguidos"),
         ];
     }
 

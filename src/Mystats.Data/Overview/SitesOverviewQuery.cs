@@ -15,6 +15,9 @@ public sealed class SitesOverviewQuery : ISitesOverviewQuery
     private const int SeriesDays = 30;
     private const int AvailabilityDays = 7;
 
+    /// <summary>How many pages and how many origins a site has at most.</summary>
+    public const int MaxRows = 20;
+
     private readonly ISitesDailyRepository _daily;
     private readonly ISitesCheckRepository _checks;
     private readonly ISyncRunStore _runs;
@@ -71,11 +74,43 @@ public sealed class SitesOverviewQuery : ISitesOverviewQuery
                 series[^1].Value,
                 SumOrNull(series.Where(p => string.CompareOrdinal(p.Day, sevenDaysStart) >= 0)),
                 SumOrNull(series),
-                series));
+                series)
+            {
+                Countries = Countries(byDay.Values),
+                CountriesCountRobots = byDay.Values.Any(d => d is { Countries.Count: > 0, Requests: > 0 }),
+                Pages = Pages(byDay.Values),
+                Referrers = Referrers(byDay.Values),
+            });
         }
 
         return new SitesOverview(analytics, uptime, sites);
     }
+
+    private static List<CountryTraffic> Countries(IEnumerable<SitesDailyDocument> days) => days
+        .SelectMany(d => d.Countries ?? [])
+        .GroupBy(c => c.Country, StringComparer.Ordinal)
+        .Select(c => new CountryTraffic(c.Key, c.Sum(d => d.Count)))
+        .Where(c => c.Count > 0)
+        .OrderByDescending(c => c.Count).ThenBy(c => c.Country, StringComparer.Ordinal)
+        .ToList();
+
+    private static List<PageTraffic> Pages(IEnumerable<SitesDailyDocument> days) => days
+        .SelectMany(d => d.Pages ?? [])
+        .GroupBy(p => p.Path, StringComparer.Ordinal)
+        .Select(p => new PageTraffic(p.Key, p.Sum(d => d.Views)))
+        .Where(p => p.Views > 0)
+        .OrderByDescending(p => p.Views).ThenBy(p => p.Path, StringComparer.Ordinal)
+        .Take(MaxRows)
+        .ToList();
+
+    private static List<ReferrerTraffic> Referrers(IEnumerable<SitesDailyDocument> days) => days
+        .SelectMany(d => d.Referrers ?? [])
+        .GroupBy(r => r.Host, StringComparer.Ordinal)
+        .Select(r => new ReferrerTraffic(r.Key, r.Sum(d => d.Visits)))
+        .Where(r => r.Visits > 0)
+        .OrderByDescending(r => r.Visits).ThenBy(r => r.Host, StringComparer.Ordinal)
+        .Take(MaxRows)
+        .ToList();
 
     private static long? SumOrNull(IEnumerable<DailyPoint<long?>> points)
     {

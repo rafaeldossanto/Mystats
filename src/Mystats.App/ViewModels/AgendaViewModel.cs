@@ -83,7 +83,6 @@ public sealed partial class AgendaViewModel : ObservableObject
             AgendaKind.AiCycleEnd => (AppPage.Ai, $"Ciclo do {provider} renova", time),
             _ => (AppPage.Sites, $"Certificado de {item.Subject} vence", "renove antes"),
         };
-        string weekday = PtBr.Culture.DateTimeFormat.GetAbbreviatedDayName(date.DayOfWeek).TrimEnd('.');
-        return new AgendaRow(page, $"{weekday} {date.ToString("dd/MM", PtBr.Culture)}", when, title, detail);
+        return new AgendaRow(page, PtBr.WeekdayDay(date), when, title, detail);
     }
 }

@@ -162,4 +162,8 @@ public static class PtBr
         DateOnly.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date)
             ? date.ToString("dd/MM", Culture)
             : day;
+
+    /// <summary>A day with its weekday: <c>qua 10/12</c>.</summary>
+    public static string WeekdayDay(DateOnly date) =>
+        $"{Culture.DateTimeFormat.GetAbbreviatedDayName(date.DayOfWeek).TrimEnd('.')} {date.ToString("dd/MM", Culture)}";
 }
