@@ -46,7 +46,23 @@ public sealed record SiteOverview(
     /// and not only the pages seen in a browser (a site with Web Analytics alone).
     /// </summary>
     public bool CountriesCountRobots { get; init; }
+
+    /// <summary>The most viewed pages of the last 30 days, the most viewed first; empty when there is no data.</summary>
+    public IReadOnlyList<PageTraffic> Pages { get; init; } = [];
+
+    /// <summary>Where the visits of the last 30 days came from, the biggest first; empty when Web Analytics measured none.</summary>
+    public IReadOnlyList<ReferrerTraffic> Referrers { get; init; } = [];
 }
+
+/// <summary>The views of one page.</summary>
+/// <param name="Path">The path, without the domain.</param>
+/// <param name="Views">How many times it was opened.</param>
+public sealed record PageTraffic(string Path, long Views);
+
+/// <summary>The visits that came from one place.</summary>
+/// <param name="Host">The domain of the page with the link; empty for a direct visit.</param>
+/// <param name="Visits">How many visits.</param>
+public sealed record ReferrerTraffic(string Host, long Visits);
 
 /// <summary>The traffic of one country.</summary>
 /// <param name="Country">ISO 3166-1 alpha-2 code, as Cloudflare gives it (<c>T1</c> is Tor and <c>XX</c> is unknown).</param>

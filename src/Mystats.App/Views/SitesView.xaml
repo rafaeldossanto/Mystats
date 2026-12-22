@@ -90,6 +90,79 @@
       </Grid>
     </DataTemplate>
 
+    <!-- One site: what was opened and, beside it, where the visits came from. Each card is there only with something to show, and one alone
+         takes the whole line. -->
+    <DataTemplate x:Key="ReadingTemplate">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="2*" />
+          <ColumnDefinition Width="12" />
+          <ColumnDefinition Width="*" MinWidth="290" />
+        </Grid.ColumnDefinitions>
+        <Border x:Name="Pages" Style="{StaticResource Card}" Padding="18,16,18,10" Visibility="{Binding HasPages, Converter={StaticResource BoolVisible}}">
+          <StackPanel>
+            <Grid Margin="0,0,0,8">
+              <TextBlock Text="Páginas mais vistas" Style="{StaticResource SectionTitle}" Margin="0" />
+              <TextBlock Text="30 dias" Style="{StaticResource Caption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Pages}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid Margin="0,6">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="64" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Path}" FontSize="12.5" Margin="0,0,16,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
+                    <ProgressBar Grid.Column="1" Value="{Binding Share, Mode=OneWay}" Foreground="{StaticResource SitesBrush}" Background="{StaticResource Surface3Brush}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding ValueText}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <Border x:Name="Referrers" Grid.Column="2" Style="{StaticResource Card}" Padding="18,16,18,10" Visibility="{Binding HasReferrers, Converter={StaticResource BoolVisible}}">
+          <StackPanel>
+            <Grid Margin="0,0,0,8">
+              <TextBlock Text="De onde vêm as visitas" Style="{StaticResource SectionTitle}" Margin="0"
+                         ToolTip="Só as visitas que o Web Analytics da Cloudflare mediu: podem ser menos que o total de visitas." />
+              <TextBlock Text="30 dias" Style="{StaticResource Caption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Referrers}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Margin="0,5,0,6">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="42" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding Name}" FontSize="12.5" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                      <TextBlock Grid.Column="1" Text="{Binding ValueText}" FontSize="12.5" FontWeight="SemiBold" />
+                      <TextBlock Grid.Column="2" Text="{Binding ShareText}" Style="{StaticResource Caption}" FontSize="12.5" HorizontalAlignment="Right" />
+                    </Grid>
+                    <ProgressBar Value="{Binding Share, Mode=OneWay}" Foreground="{StaticResource SitesBrush}" Background="{StaticResource Surface3Brush}" Margin="0,5,0,0" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </Grid>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding HasReferrers}" Value="False">
+          <Setter TargetName="Pages" Property="Grid.ColumnSpan" Value="3" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding HasPages}" Value="False">
+          <Setter TargetName="Referrers" Property="Grid.Column" Value="0" />
+          <Setter TargetName="Referrers" Property="Grid.ColumnSpan" Value="3" />
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+
     <!-- What was sold, on the page only when there was a sale: what was left per day and, beside it, how it is made up. -->
     <DataTemplate x:Key="MoneyTemplate">
       <Grid>
@@ -151,7 +224,7 @@
             </Grid.ColumnDefinitions>
             <Border Style="{StaticResource Card}" Background="{Binding Converter={StaticResource AreaGradient}}">
               <StackPanel>
-                <TextBlock Text="Visitas por dia, todos os sites" Style="{StaticResource SectionTitle}" Margin="0" />
+                <TextBlock Text="Visitas por dia, todos os sites" Style="{StaticResource SectionTitle}" Margin="0" ToolTip="Pessoas em navegadores: os robôs que dá para reconhecer ficam de fora." />
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
                   <TextBlock Text="{Binding TotalVisits.TotalText}" Style="{StaticResource BigNumber}" />
                   <TextBlock Text="em 30 dias" Style="{StaticResource Caption}" FontSize="12.5" VerticalAlignment="Bottom" Margin="8,0,0,6" />
@@ -288,7 +361,7 @@
             </Grid.ColumnDefinitions>
             <Border Style="{StaticResource Card}" Background="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource AreaGradient}}">
               <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="Visitas por dia" Style="{StaticResource SectionTitle}" Margin="0" />
+                <TextBlock DockPanel.Dock="Top" Text="Visitas por dia" Style="{StaticResource SectionTitle}" Margin="0" ToolTip="Pessoas em navegadores: os robôs que dá para reconhecer ficam de fora." />
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,4,0,8">
                   <TextBlock Text="{Binding Visits.TotalText}" Style="{StaticResource BigNumber}" />
                   <TextBlock Text="em 30 dias" Style="{StaticResource Caption}" FontSize="12.5" VerticalAlignment="Bottom" Margin="8,0,0,6" />
@@ -335,6 +408,8 @@
           </Grid>
           <ContentControl Content="{Binding Money}" ContentTemplate="{StaticResource MoneyTemplate}" Margin="0,12,0,0" Focusable="False"
                           Visibility="{Binding Money.HasSales, Converter={StaticResource BoolVisible}}" />
+          <ContentControl Content="{Binding Reading}" ContentTemplate="{StaticResource ReadingTemplate}" Margin="0,12,0,0" Focusable="False"
+                          Visibility="{Binding Reading.HasAny, Converter={StaticResource BoolVisible}}" />
           <ContentControl Content="{Binding Origins}" ContentTemplate="{StaticResource OriginsTemplate}" Margin="0,12,0,0" Focusable="False"
                           Visibility="{Binding Origins.HasCountries, Converter={StaticResource BoolVisible}}" />
         </StackPanel>

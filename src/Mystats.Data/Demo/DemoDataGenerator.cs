@@ -472,6 +472,8 @@ public static class DemoDataGenerator
                 UniqueVisitors = (long)(visits * 0.7),
                 Bytes = visits * 35 * 45_000,
                 Countries = SiteCountries("exemplo", day, visits * 35),
+                Pages = SitePages("exemplo", day, (long)(visits * 1.8), [("/", 40), ("/produtos", 18), ("/precos", 13), ("/blog/primeiros-passos", 9), ("/ajuda", 7), ("/blog/novidades", 5), ("/contato", 4), ("/sobre", 3), ("/termos", 1)]),
+                Referrers = SiteReferrers("exemplo", day, visits, [("", 44), ("google.com", 29), ("instagram.com", 11), ("linkedin.com", 6), ("bing.com", 4), ("blog.example.org", 4), ("youtube.com", 2)]),
             });
 
             // The second site has no proxy: only Web Analytics numbers exist.
@@ -484,6 +486,8 @@ public static class DemoDataGenerator
                 Visits = portfolioVisits,
                 PageViews = portfolioPages,
                 Countries = SiteCountries("portfolio", day, portfolioPages),
+                Pages = SitePages("portfolio", day, portfolioPages, [("/", 60), ("/projetos", 28), ("/contato", 12)]),
+                Referrers = SiteReferrers("portfolio", day, portfolioVisits, [("", 55), ("linkedin.com", 30), ("github.com", 15)]),
             });
         }
 
@@ -507,6 +511,20 @@ public static class DemoDataGenerator
             })
             .Where(c => c.Count > 0)
             .ToList();
+    }
+
+    private static List<SitePageDocument> SitePages(string site, string day, long total, (string Path, double Weight)[] weights) =>
+        Split($"page|{site}|{day}", total, weights).Select(p => new SitePageDocument { Path = p.Name, Views = p.Count }).ToList();
+
+    private static List<SiteReferrerDocument> SiteReferrers(string site, string day, long total, (string Host, double Weight)[] weights) =>
+        Split($"referrer|{site}|{day}", total, weights).Select(r => new SiteReferrerDocument { Host = r.Name, Visits = r.Count }).ToList();
+
+    private static IEnumerable<(string Name, long Count)> Split(string seed, long total, (string Name, double Weight)[] weights)
+    {
+        double all = weights.Sum(w => w.Weight);
+        return weights
+            .Select(w => (w.Name, Count: (long)(total * w.Weight / all * (0.7 + (0.6 * Unit($"{seed}|{w.Name}"))))))
+            .Where(w => w.Count > 0);
     }
 
     /// <summary>A product at R$ 49,90, with Stripe's fee on each payment and a refund now and then (the fee is not given back).</summary>

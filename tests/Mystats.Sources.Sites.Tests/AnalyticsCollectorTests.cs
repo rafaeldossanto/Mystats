@@ -39,17 +39,30 @@ public sealed class AnalyticsCollectorTests
         CloudflareAccountId = TestValues.AccountTag,
     };
 
-    private static string ZoneJson(params (string Day, long Requests, long PageViews, long Uniques, long Bytes)[] rows) =>
+    private static SiteSettings BothSite() => ZoneSite() with { WebAnalyticsSiteTag = TestValues.SiteTag, CloudflareAccountId = TestValues.AccountTag };
+
+    private static string ZoneJson(params (string Day, long Requests, long Uniques, long Bytes)[] rows) =>
         """{"data":{"viewer":{"zones":[{"httpRequests1dGroups":[""" + string.Join(',', rows.Select(r =>
-            $$$"""{"dimensions":{"date":"{{{r.Day}}}"},"sum":{"requests":{{{r.Requests}}},"pageViews":{{{r.PageViews}}},"bytes":{{{r.Bytes}}}},"uniq":{"uniques":{{{r.Uniques}}}}}""")) + """]}]}},"errors":null}""";
+            $$$"""{"dimensions":{"date":"{{{r.Day}}}"},"sum":{"requests":{{{r.Requests}}},"bytes":{{{r.Bytes}}}},"uniq":{"uniques":{{{r.Uniques}}}}}""")) + """]}]}},"errors":null}""";
 
     private static string WebAnalyticsJson(params (string Day, long Visits, long PageViews)[] rows) =>
         """{"data":{"viewer":{"accounts":[{"rumPageloadEventsAdaptiveGroups":[""" + string.Join(',', rows.Select(r =>
             $$$"""{"count":{{{r.PageViews}}},"sum":{"visits":{{{r.Visits}}}},"dimensions":{"date":"{{{r.Day}}}"}}""")) + """]}]}},"errors":null}""";
 
+    private static string BrowsersJson(
+        (string Day, string Agent, string Path, long Views, long Visits)[] pages, (string Day, string Agent, long Count)[] assets, int sampleInterval = 1) =>
+        """{"data":{"viewer":{"zones":[{"pages":[""" + string.Join(',', pages.Select(p =>
+            $$$"""{"count":{{{p.Views}}},"sum":{"visits":{{{p.Visits}}}},"avg":{"sampleInterval":{{{sampleInterval}}}},"dimensions":{"date":"{{{p.Day}}}","userAgent":"{{{p.Agent}}}","clientRequestPath":"{{{p.Path}}}"}}"""))
+        + """],"assets":[""" + string.Join(',', assets.Select(a =>
+            $$$"""{"count":{{{a.Count}}},"dimensions":{"date":"{{{a.Day}}}","userAgent":"{{{a.Agent}}}"}}""")) + """]}]}},"errors":null}""";
+
+    /// <summary>Answers each dataset with its own JSON; the zone has no page unless told otherwise.</summary>
+    private static Func<RecordedGraphQl, HttpResponseMessage> Answers(string? zone = null, string? browsers = null, string? web = null) => request =>
+        FakeCloudflareHandler.Json(request.IsZone ? zone ?? ZoneJson() : request.IsBrowsers ? browsers ?? BrowsersJson([], []) : web ?? WebAnalyticsJson());
+
     private const string ZoneCountriesJson =
         """
-        {"data":{"viewer":{"zones":[{"httpRequests1dGroups":[{"dimensions":{"date":"2026-03-14"},"uniq":{"uniques":8},"sum":{"requests":100,"pageViews":40,"bytes":900,
+        {"data":{"viewer":{"zones":[{"httpRequests1dGroups":[{"dimensions":{"date":"2026-03-14"},"uniq":{"uniques":8},"sum":{"requests":100,"bytes":900,
         "countryMap":[{"clientCountryName":"BR","requests":70},{"clientCountryName":"PT","requests":25},{"clientCountryName":"T1","requests":5},{"clientCountryName":"","requests":3},{"clientCountryName":"US","requests":0}]}}]}]}},"errors":null}
         """;
 
@@ -79,11 +92,11 @@ public sealed class AnalyticsCollectorTests
     [Fact]
     public async Task The_zone_query_goes_to_the_graphql_endpoint_with_the_bearer_token_and_the_tags_in_variables()
     {
-        _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneJson());
+        _handler.Respond = Answers(ZoneJson());
 
         await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
 
-        RecordedGraphQl request = Assert.Single(_handler.Requests);
+        RecordedGraphQl request = Assert.Single(_handler.Requests, r => r.IsZone);
         Assert.Equal("POST", request.Method);
         Assert.Equal("/client/v4/graphql", request.Path);
         Assert.Equal("Bearer " + TestValues.Token, request.Authorization);
@@ -91,7 +104,7 @@ public sealed class AnalyticsCollectorTests
         Assert.DoesNotContain('\n', request.Query);
         Assert.Contains("zones(filter: { zoneTag: $zoneTag })", request.Query);
         Assert.Contains("date_geq: $from, date_leq: $to", request.Query);
-        Assert.Contains("sum { requests pageViews bytes countryMap { clientCountryName requests } } uniq { uniques }", request.Query);
+        Assert.Contains("sum { requests bytes countryMap { clientCountryName requests } } uniq { uniques }", request.Query);
         Assert.DoesNotContain(TestValues.ZoneTag, request.Query);
         Assert.Equal(TestValues.ZoneTag, request.Variables["zoneTag"]);
     }
@@ -99,12 +112,12 @@ public sealed class AnalyticsCollectorTests
     [Fact]
     public async Task The_web_analytics_query_is_scoped_to_the_account_and_filters_by_site_tag()
     {
-        _handler.Respond = _ => FakeCloudflareHandler.Json(WebAnalyticsJson());
+        _handler.Respond = Answers(web: WebAnalyticsJson());
 
         await Collector().CollectAsync(Context(WebAnalyticsSite()), TestContext.Current.CancellationToken);
 
-        RecordedGraphQl request = Assert.Single(_handler.Requests);
-        Assert.True(request.IsWebAnalytics);
+        RecordedGraphQl request = _handler.Requests[0];
+        Assert.All(_handler.Requests, r => Assert.True(r.IsWebAnalytics));
         Assert.DoesNotContain('\n', request.Query);
         Assert.Contains("accounts(filter: { accountTag: $accountTag })", request.Query);
         Assert.Contains("rumPageloadEventsAdaptiveGroups(limit: 40, filter: { siteTag: $siteTag, date_geq: $from, date_leq: $to }", request.Query);
@@ -120,21 +133,19 @@ public sealed class AnalyticsCollectorTests
     [Fact]
     public async Task It_maps_the_zone_dataset_and_reads_30_days_the_first_time()
     {
-        _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneJson(
-            ("2026-03-14", 1200, 900, 300, 5_000_000), ("2026-03-15", 80, 60, 20, 400_000)));
+        _handler.Respond = Answers(ZoneJson(
+            ("2026-03-14", 1200, 300, 5_000_000), ("2026-03-15", 80, 20, 400_000)));
 
         int written = await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
 
-        RecordedGraphQl request = Assert.Single(_handler.Requests);
+        RecordedGraphQl request = Assert.Single(_handler.Requests, r => r.IsZone);
         Assert.Equal("2026-02-14", request.Variables["from"]); // 30 days ending today
         Assert.Equal("2026-03-15", request.Variables["to"]);
         Assert.Equal(30, written); // every day of the window is stored; the ones without traffic as zero
         SitesDailyDocument day = _daily.Stored[("exemplo", "2026-03-14")];
         Assert.Equal(1200, day.Requests);
-        Assert.Equal(900, day.PageViews);
         Assert.Equal(300, day.UniqueVisitors);
         Assert.Equal(5_000_000, day.Bytes);
-        Assert.Null(day.Visits);
         Assert.Equal(0, _daily.Stored[("exemplo", "2026-02-14")].Requests);
         Assert.Equal(0, _daily.Stored[("exemplo", "2026-02-20")].Bytes);
     }
@@ -142,7 +153,7 @@ public sealed class AnalyticsCollectorTests
     [Fact]
     public async Task It_maps_the_web_analytics_dataset_to_visits_and_page_views()
     {
-        _handler.Respond = _ => FakeCloudflareHandler.Json(WebAnalyticsJson(("2026-03-14", 150, 400), ("2026-03-15", 20, 35)));
+        _handler.Respond = Answers(web: WebAnalyticsJson(("2026-03-14", 150, 400), ("2026-03-15", 20, 35)));
 
         await Collector().CollectAsync(Context(WebAnalyticsSite()), TestContext.Current.CancellationToken);
 
@@ -156,35 +167,173 @@ public sealed class AnalyticsCollectorTests
     }
 
     [Fact]
-    public async Task A_site_with_both_gets_requests_from_the_zone_and_visits_and_page_views_from_web_analytics()
+    public async Task A_site_with_both_gets_its_visits_from_the_zone_and_the_origins_from_web_analytics()
     {
-        SiteSettings both = ZoneSite() with { WebAnalyticsSiteTag = TestValues.SiteTag, CloudflareAccountId = TestValues.AccountTag };
-        _handler.Respond = request => FakeCloudflareHandler.Json(request.IsZone
-            ? ZoneJson(("2026-03-15", 1000, 700, 250, 9_000))
-            : WebAnalyticsJson(("2026-03-15", 120, 333)));
+        _handler.Respond = Answers(
+            ZoneJson(("2026-03-15", 1000, 250, 9_000)),
+            BrowsersJson([("2026-03-15", "Browser A", "/", 9, 7), ("2026-03-15", "Browser A", "/precos", 3, 0)], [("2026-03-15", "Browser A", 20)]),
+            """
+            {"data":{"viewer":{"accounts":[{"rumPageloadEventsAdaptiveGroups":[{"count":3,"sum":{"visits":2},"dimensions":{"date":"2026-03-15"}}],
+            "pages":[{"count":3,"dimensions":{"date":"2026-03-15","requestPath":"/outra"}}],
+            "referrers":[{"sum":{"visits":1},"dimensions":{"date":"2026-03-15","refererHost":""}},{"sum":{"visits":1},"dimensions":{"date":"2026-03-15","refererHost":"www.Social.example.com"}},
+            {"sum":{"visits":0},"dimensions":{"date":"2026-03-15","refererHost":"exemplo.example.com"}}]}]}},"errors":null}
+            """);
 
-        await Collector().CollectAsync(Context(both), TestContext.Current.CancellationToken);
+        await Collector().CollectAsync(Context(BothSite()), TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, _handler.Requests.Count);
         SitesDailyDocument day = _daily.Stored[("exemplo", "2026-03-15")];
-        Assert.Equal(1000, day.Requests);
-        Assert.Equal(250, day.UniqueVisitors);
-        Assert.Equal(9_000, day.Bytes);
-        Assert.Equal(120, day.Visits);
-        Assert.Equal(333, day.PageViews); // web analytics wins, not the zone's 700
+        Assert.Equal((1000L, 250L, 9_000L), (day.Requests!.Value, day.UniqueVisitors!.Value, day.Bytes!.Value));
+        Assert.Equal((7L, 12L), (day.Visits!.Value, day.PageViews!.Value)); // not the 2 and 3 of the sample
+        Assert.Equal([("/", 9L), ("/precos", 3L)], day.Pages!.Select(p => (p.Path, p.Views)));
+        Assert.Equal([("", 1L), ("social.example.com", 1L)], day.Referrers!.Select(r => (r.Host, r.Visits))); // a link inside the site is not an origin
+    }
+
+    [Fact]
+    public async Task A_domain_without_the_proxy_gets_everything_from_web_analytics()
+    {
+        _handler.Respond = Answers(web: WebAnalyticsCountriesJson); // the zone answers, but no request goes through it
+
+        await Collector().CollectAsync(Context(BothSite()), TestContext.Current.CancellationToken);
+
+        SitesDailyDocument day = _daily.Stored[("exemplo", "2026-03-14")];
+        Assert.Equal((20L, 40L), (day.Visits!.Value, day.PageViews!.Value));
+        Assert.Equal([("BR", 30L), ("CA", 10L)], CountriesOf("exemplo", "2026-03-14"));
+    }
+
+    [Fact]
+    public async Task Robots_that_only_fetch_the_page_are_not_visits()
+    {
+        _handler.Respond = Answers(ZoneJson(("2026-03-15", 500, 90, 9)), BrowsersJson(
+            [
+                ("2026-03-15", "Browser A", "/", 8, 5), ("2026-03-15", "Browser A", "/ajuda", 4, 0),
+                ("2026-03-15", "Fake phone", "/", 60, 60), ("2026-03-15", "Scanner", "/", 5, 5), ("2026-03-15", "Browser B", "/", 1, 1),
+            ],
+            [("2026-03-15", "Browser A", 3), ("2026-03-15", "Fake phone", 14), ("2026-03-14", "Scanner", 50), ("2026-03-15", "Browser B", 12)]));
+
+        await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
+
+        // A: 12 pages and 3 files, part of them in its cache. The phone: 60 pages and 14 files. The scanner: files, but on another day.
+        SitesDailyDocument day = _daily.Stored[("exemplo", "2026-03-15")];
+        Assert.Equal((6L, 13L), (day.Visits!.Value, day.PageViews!.Value));
+        Assert.Equal([("/", 9L), ("/ajuda", 4L)], day.Pages!.Select(p => (p.Path, p.Views)));
+        Assert.Null(day.Referrers); // only Web Analytics knows
+    }
+
+    [Fact]
+    public async Task A_day_with_too_small_a_sample_is_unknown_and_not_a_number()
+    {
+        string Sampled(long views) => BrowsersJson([("2026-02-20", "Browser A", "/", views, views)], [("2026-02-20", "Browser A", views)], sampleInterval: 10);
+
+        _handler.Respond = Answers(ZoneJson(("2026-02-20", 900, 90, 9)), Sampled(80));
+        await Collector().CollectAsync(Context(ZoneSite("pequeno")), TestContext.Current.CancellationToken);
+        _handler.Respond = Answers(ZoneJson(("2026-02-20", 90_000, 90, 9)), Sampled(4_000));
+        await Collector().CollectAsync(Context(ZoneSite("grande")), TestContext.Current.CancellationToken);
+
+        Assert.Null(_daily.Stored[("pequeno", "2026-02-20")].Visits); // 8 records stand for the 80
+        Assert.Empty(_daily.Stored[("pequeno", "2026-02-20")].Pages!); // read, all the same
+        Assert.Equal(4_000, _daily.Stored[("grande", "2026-02-20")].Visits);
+    }
+
+    [Fact]
+    public async Task Without_any_page_a_recent_day_with_requests_is_zero_and_the_others_are_unknown()
+    {
+        _handler.Respond = Answers(ZoneJson(("2026-02-20", 30, 3, 9), ("2026-03-14", 30, 3, 9)));
+
+        await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, _daily.Stored[("exemplo", "2026-03-14")].Visits);
+        Assert.Null(_daily.Stored[("exemplo", "2026-03-15")].Visits); // no request went through the zone
+        Assert.Null(_daily.Stored[("exemplo", "2026-02-20")].Visits); // may be what the sample lost
+    }
+
+    [Fact]
+    public async Task The_sampled_datasets_are_read_3_days_at_a_time()
+    {
+        _handler.Respond = Answers();
+
+        await Collector().CollectAsync(Context(BothSite()), TestContext.Current.CancellationToken);
+
+        foreach (IEnumerable<RecordedGraphQl> reads in new[] { _handler.Requests.Where(r => r.IsBrowsers), _handler.Requests.Where(r => r.IsWebAnalytics) })
+        {
+            List<(string From, string To)> windows = reads.Select(r => (r.Variables["from"], r.Variables["to"])).ToList();
+            Assert.Equal(10, windows.Count);
+            Assert.Equal(("2026-02-14", "2026-02-16"), windows[0]);
+            Assert.Equal(("2026-02-17", "2026-02-19"), windows[1]);
+            Assert.Equal(("2026-03-13", "2026-03-15"), windows[^1]);
+        }
+    }
+
+    [Fact]
+    public async Task The_browsers_query_keeps_the_zone_in_a_variable_and_asks_for_pages_and_what_they_need()
+    {
+        _handler.Respond = Answers();
+
+        await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
+
+        RecordedGraphQl request = _handler.Requests.First(r => r.IsBrowsers);
+        Assert.DoesNotContain('\n', request.Query);
+        Assert.Contains("zones(filter: { zoneTag: $zoneTag })", request.Query);
+        Assert.Contains("edgeResponseContentTypeName: \"html\", verifiedBotCategory: \"\"", request.Query);
+        Assert.Contains("dimensions { date userAgent clientRequestPath }", request.Query);
+        Assert.DoesNotContain("clientIP", request.Query, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(TestValues.ZoneTag, request.Query);
+        Assert.Equal(TestValues.ZoneTag, request.Variables["zoneTag"]);
+    }
+
+    [Fact]
+    public async Task After_some_days_off_it_goes_on_from_the_last_day_read()
+    {
+        _daily.Stored[("exemplo", "2026-03-05")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-05", Requests = 7, Countries = [], Pages = [] };
+        _handler.Respond = Answers();
+
+        await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
+
+        Assert.Equal("2026-03-05", _handler.Requests.Single(r => r.IsZone).Variables["from"]);
+        Assert.Contains(_daily.Stored.Keys, k => k.Day == "2026-03-09");
+    }
+
+    [Fact]
+    public async Task While_the_browsers_dataset_fails_web_analytics_stands_in_and_the_day_is_read_again()
+    {
+        _daily.Stored[("exemplo", "2026-03-14")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-14", Visits = 8, PageViews = 9, Countries = [], Pages = [] };
+        _handler.Respond = Answers(ZoneJson(("2026-03-14", 70, 5, 9), ("2026-03-15", 60, 5, 9)), GraphQlErrorJson, WebAnalyticsJson(("2026-03-14", 1, 1), ("2026-03-15", 2, 3)));
+
+        await Assert.ThrowsAsync<CollectorException>(() => Collector().CollectAsync(Context(BothSite()), TestContext.Current.CancellationToken));
+
+        Assert.Equal(8, _daily.Stored[("exemplo", "2026-03-14")].Visits); // what the zone had already said stays
+        Assert.Equal(2, _daily.Stored[("exemplo", "2026-03-15")].Visits);
+        Assert.Null(_daily.Stored[("exemplo", "2026-03-15")].Pages);
+        Assert.Equal(60, _daily.Stored[("exemplo", "2026-03-15")].Requests);
+    }
+
+    [Fact]
+    public async Task The_lists_of_a_day_have_a_limit()
+    {
+        string endless = "/" + new string('a', 500);
+        _handler.Respond = Answers(ZoneJson(("2026-03-15", 500, 90, 9)), BrowsersJson(
+            [("2026-03-15", "Browser A", endless, 900, 1), .. Enumerable.Range(0, 80).Select(i => ("2026-03-15", "Browser A", $"/p{i}", 80L - i, 0L))],
+            [("2026-03-15", "Browser A", 9_000)]));
+
+        await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
+
+        IReadOnlyList<SitePageDocument> pages = _daily.Stored[("exemplo", "2026-03-15")].Pages!;
+        Assert.Equal(TrafficRows.PerDay, pages.Count);
+        Assert.Equal(TrafficRows.MaxLength, pages[0].Path.Length);
+        Assert.Equal("/p0", pages[1].Path);
     }
 
     [Fact]
     public async Task Later_runs_read_only_the_last_3_days()
     {
-        _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneJson(("2026-03-13", 10, 9, 8, 7)));
+        _handler.Respond = Answers(ZoneJson(("2026-03-13", 10, 8, 7)));
         AnalyticsCollector collector = Collector();
         await collector.CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
         _time.Advance(TimeSpan.FromHours(1));
 
         int written = await collector.CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
 
-        RecordedGraphQl second = _handler.Requests[1];
+        RecordedGraphQl second = _handler.Requests.Last(r => r.IsZone);
+        Assert.Equal(("2026-03-13", "2026-03-15"), (_handler.Requests[^1].Variables["from"], _handler.Requests[^1].Variables["to"])); // the browsers, in one read
         Assert.Equal("2026-03-13", second.Variables["from"]);
         Assert.Equal("2026-03-15", second.Variables["to"]);
         Assert.Equal(3, written);
@@ -193,14 +342,13 @@ public sealed class AnalyticsCollectorTests
     [Fact]
     public async Task A_new_site_gets_30_days_even_when_another_site_already_has_data()
     {
-        _handler.Respond = request => FakeCloudflareHandler.Json(request.IsZone ? ZoneJson() : WebAnalyticsJson());
+        _handler.Respond = Answers();
         await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
 
         await Collector().CollectAsync(Context(ZoneSite(), WebAnalyticsSite()), TestContext.Current.CancellationToken);
 
-        RecordedGraphQl[] later = _handler.Requests.Skip(1).ToArray();
-        Assert.Equal("2026-03-13", later.Single(r => r.IsZone).Variables["from"]);
-        Assert.Equal("2026-02-14", later.Single(r => r.IsWebAnalytics).Variables["from"]);
+        Assert.Equal("2026-03-13", _handler.Requests.Last(r => r.IsZone).Variables["from"]);
+        Assert.Equal("2026-02-14", _handler.Requests.First(r => r.IsWebAnalytics).Variables["from"]);
     }
 
     [Fact]
@@ -209,20 +357,20 @@ public sealed class AnalyticsCollectorTests
         // 01:30 UTC on the 15th is still the 14th at UTC-3.
         _time = new FakeTimeProvider(new DateTimeOffset(2026, 3, 15, 1, 30, 0, TimeSpan.Zero));
         _time.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("Test-3", TimeSpan.FromHours(-3), "Test", "Test"));
-        _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneJson(("2026-03-15", 5, 5, 5, 5)));
+        _handler.Respond = Answers(ZoneJson(("2026-03-15", 5, 5, 5)));
 
         await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
 
-        Assert.Equal("2026-03-15", _handler.Requests.Single().Variables["to"]);
+        Assert.Equal("2026-03-15", _handler.Requests.Single(r => r.IsZone).Variables["to"]);
         Assert.Equal(5, _daily.Stored[("exemplo", "2026-03-15")].Requests);
     }
 
     [Fact]
     public async Task A_day_of_a_later_run_replaces_the_stored_one_and_older_days_stay()
     {
-        _daily.Stored[("exemplo", "2026-03-14")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-14", Requests = 1, PageViews = 1, UniqueVisitors = 1, Bytes = 1, Countries = [] };
-        _daily.Stored[("exemplo", "2026-03-01")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-01", Requests = 77, Countries = [] };
-        _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneJson(("2026-03-14", 500, 400, 100, 9)));
+        _daily.Stored[("exemplo", "2026-03-14")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-14", Requests = 1, PageViews = 1, UniqueVisitors = 1, Bytes = 1, Countries = [], Pages = [] };
+        _daily.Stored[("exemplo", "2026-03-01")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-01", Requests = 77, Countries = [], Pages = [] };
+        _handler.Respond = Answers(ZoneJson(("2026-03-14", 500, 100, 9)));
 
         await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
 
@@ -233,7 +381,7 @@ public sealed class AnalyticsCollectorTests
     [Fact]
     public async Task The_countries_of_a_zone_come_with_its_days()
     {
-        _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneCountriesJson);
+        _handler.Respond = Answers(ZoneCountriesJson);
 
         await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
 
@@ -245,7 +393,7 @@ public sealed class AnalyticsCollectorTests
     [Fact]
     public async Task A_site_without_a_zone_gets_the_countries_of_its_page_views()
     {
-        _handler.Respond = _ => FakeCloudflareHandler.Json(WebAnalyticsCountriesJson);
+        _handler.Respond = Answers(web: WebAnalyticsCountriesJson);
 
         await Collector().CollectAsync(Context(WebAnalyticsSite()), TestContext.Current.CancellationToken);
 
@@ -257,26 +405,26 @@ public sealed class AnalyticsCollectorTests
     [Fact]
     public async Task With_both_datasets_the_countries_are_the_ones_of_the_zone()
     {
-        SiteSettings both = ZoneSite() with { WebAnalyticsSiteTag = TestValues.SiteTag, CloudflareAccountId = TestValues.AccountTag };
-        _handler.Respond = request => FakeCloudflareHandler.Json(request.IsZone ? ZoneCountriesJson : WebAnalyticsCountriesJson);
+        SiteSettings both = BothSite();
+        _handler.Respond = Answers(ZoneCountriesJson, web: WebAnalyticsCountriesJson);
 
         await Collector().CollectAsync(Context(both), TestContext.Current.CancellationToken);
 
         Assert.Equal([("BR", 70L), ("PT", 25L), ("T1", 5L)], CountriesOf("exemplo", "2026-03-14"));
-        Assert.Empty(CountriesOf("exemplo", "2026-03-15")!);
+        Assert.Equal([("CN", 10L)], CountriesOf("exemplo", "2026-03-15")); // no request went through the zone that day
     }
 
     [Fact]
-    public async Task A_site_stored_before_the_countries_were_kept_is_read_for_30_days_once()
+    public async Task A_site_stored_before_the_countries_and_the_pages_were_kept_is_read_for_30_days_once()
     {
         _daily.Stored[("exemplo", "2026-03-14")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-14", Requests = 100, Visits = 9 };
-        _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneCountriesJson);
+        _handler.Respond = Answers(ZoneCountriesJson);
 
         await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
         await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
 
-        Assert.Equal(["2026-02-14", "2026-03-13"], _handler.Requests.Select(r => r.Variables["from"]));
-        Assert.Equal(9, _daily.Stored[("exemplo", "2026-03-14")].Visits);
+        Assert.Equal(["2026-02-14", "2026-03-13"], _handler.Requests.Where(r => r.IsZone).Select(r => r.Variables["from"]));
+        Assert.Equal(0, _daily.Stored[("exemplo", "2026-03-14")].Visits); // corrected
     }
 
     [Fact]
@@ -284,7 +432,7 @@ public sealed class AnalyticsCollectorTests
     {
         _handler.Respond = request => request.Variables.GetValueOrDefault("zoneTag") == TestValues.OtherZoneTag
             ? FakeCloudflareHandler.Json(GraphQlErrorJson)
-            : FakeCloudflareHandler.Json(request.IsZone ? ZoneJson(("2026-03-15", 10, 9, 8, 7)) : WebAnalyticsJson(("2026-03-15", 4, 6)));
+            : Answers(ZoneJson(("2026-03-15", 10, 8, 7)), web: WebAnalyticsJson(("2026-03-15", 4, 6)))(request);
         SiteSettings[] sites = [ZoneSite("a", TestValues.OtherZoneTag), WebAnalyticsSite("b"), ZoneSite("c")];
 
         CollectorException exception = await Assert.ThrowsAsync<CollectorException>(
@@ -301,11 +449,9 @@ public sealed class AnalyticsCollectorTests
     [Fact]
     public async Task One_dataset_failing_keeps_what_the_site_already_had_and_stores_the_other()
     {
-        SiteSettings both = ZoneSite() with { WebAnalyticsSiteTag = TestValues.SiteTag, CloudflareAccountId = TestValues.AccountTag };
+        SiteSettings both = BothSite();
         _daily.Stored[("exemplo", "2026-03-15")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-15", Requests = 999, Bytes = 888, UniqueVisitors = 777, PageViews = 1 };
-        _handler.Respond = request => request.IsZone
-            ? FakeCloudflareHandler.Json(GraphQlErrorJson)
-            : FakeCloudflareHandler.Json(WebAnalyticsJson(("2026-03-15", 12, 34)));
+        _handler.Respond = Answers(GraphQlErrorJson, GraphQlErrorJson, WebAnalyticsJson(("2026-03-15", 12, 34)));
 
         CollectorException exception = await Assert.ThrowsAsync<CollectorException>(
             () => Collector().CollectAsync(Context(both), TestContext.Current.CancellationToken));
@@ -426,7 +572,7 @@ public sealed class AnalyticsCollectorTests
     {
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
-        _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneJson());
+        _handler.Respond = Answers(ZoneJson());
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Collector().CollectAsync(Context(ZoneSite()), cancellation.Token));
     }
@@ -450,7 +596,7 @@ public sealed class AnalyticsCollectorTests
     [Fact]
     public async Task A_row_with_a_bad_date_makes_the_site_fail_and_nothing_of_it_is_written()
     {
-        _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneJson(("15/03/2026", 1, 1, 1, 1)));
+        _handler.Respond = Answers(ZoneJson(("15/03/2026", 1, 1, 1)), BrowsersJson([("15/03/2026", "Browser A", "/", 1, 1)], []));
 
         CollectorException exception = await Assert.ThrowsAsync<CollectorException>(
             () => Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken));
@@ -491,13 +637,15 @@ public sealed class AnalyticsCollectorTests
     [Fact]
     public async Task The_token_is_only_sent_as_the_authorization_header()
     {
-        _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneJson());
+        _handler.Respond = Answers(ZoneJson());
 
         await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
 
-        RecordedGraphQl request = Assert.Single(_handler.Requests);
-        Assert.DoesNotContain(TestValues.Token, request.Query);
-        Assert.DoesNotContain(request.Variables.Values, v => v.Contains(TestValues.Token, StringComparison.Ordinal));
+        Assert.All(_handler.Requests, request =>
+        {
+            Assert.DoesNotContain(TestValues.Token, request.Query);
+            Assert.DoesNotContain(request.Variables.Values, v => v.Contains(TestValues.Token, StringComparison.Ordinal));
+        });
     }
 
     private static void AssertSafe(CollectorException exception) =>

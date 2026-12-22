@@ -209,7 +209,10 @@ public sealed class ToolTests(MongoFixture mongo)
 
             JsonElement analytics = await McpHost.CallAsync(client, "sites_analytics_daily", new { site = "exemplo" });
             Assert.Equal(1, analytics.GetProperty("count").GetInt32());
-            Assert.False(analytics.GetProperty("items")[0].TryGetProperty("countries", out _)); // only in the overview, added up
+            foreach (string list in new[] { "countries", "pages", "referrers" })
+            {
+                Assert.False(analytics.GetProperty("items")[0].TryGetProperty(list, out _)); // only in the overview, added up
+            }
 
             JsonElement lastDay = await McpHost.CallAsync(client, "sites_checks");
             Assert.Equal(1, lastDay.GetProperty("count").GetInt32());
@@ -219,7 +222,9 @@ public sealed class ToolTests(MongoFixture mongo)
             (bool isError, _) = await McpHost.CallRawAsync(client, "sites_checks", new { hours = 10_000 });
             Assert.True(isError);
 
-            Assert.Equal(JsonValueKind.Object, (await McpHost.CallAsync(client, "sites_overview")).ValueKind);
+            JsonElement site = (await McpHost.CallAsync(client, "sites_overview")).GetProperty("sites").EnumerateArray().Single(s => s.GetProperty("site_id").GetString() == "exemplo");
+            Assert.Equal("/ajuda", site.GetProperty("pages")[0].GetProperty("path").GetString());
+            Assert.Equal("social.example.com", site.GetProperty("referrers")[0].GetProperty("host").GetString());
         }
     }
 

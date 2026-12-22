@@ -101,6 +101,40 @@ public sealed record SiteOrigins(
     public bool HasCountries => Top.Count > 0;
 }
 
+/// <summary>A line of the "Páginas mais vistas" card.</summary>
+/// <param name="Path">The address of the page inside the site.</param>
+/// <param name="ValueText">How many times it was opened in 30 days.</param>
+/// <param name="Share">Those views against the most viewed page's, 0 to 1.</param>
+public sealed record PageRank(string Path, string ValueText, double Share);
+
+/// <summary>A line of the "De onde vêm as visitas" card.</summary>
+/// <param name="Name">The site with the link, or that the visit was direct.</param>
+/// <param name="ValueText">Its visits in 30 days.</param>
+/// <param name="ShareText">Its part of the visits whose origin was measured.</param>
+/// <param name="Share">Its visits against the biggest origin's, 0 to 1.</param>
+public sealed record ReferrerRank(string Name, string ValueText, string ShareText, double Share);
+
+/// <summary>
+/// What was opened in one site and where its visits came from, last 30 days. Each card is on the page only when it has something
+/// to say, and the page of all sites has neither: there the first pages would be the same ranking of sites again.
+/// </summary>
+/// <param name="Pages">The most viewed pages.</param>
+/// <param name="Referrers">The biggest origins; empty while every visit was direct.</param>
+public sealed record SiteReading(IReadOnlyList<PageRank> Pages, IReadOnlyList<ReferrerRank> Referrers)
+{
+    /// <summary>No data: the cards are not shown.</summary>
+    public static SiteReading Empty { get; } = new([], []);
+
+    /// <summary>Whether there is a page to show.</summary>
+    public bool HasPages => Pages.Count > 0;
+
+    /// <summary>Whether there is an origin to show.</summary>
+    public bool HasReferrers => Referrers.Count > 0;
+
+    /// <summary>Whether there is anything to show.</summary>
+    public bool HasAny => HasPages || HasReferrers;
+}
+
 /// <summary>What was sold in 30 days: the chart card and the account beside it. Only a site that sells has them.</summary>
 /// <param name="NetText">What was left after Stripe's fees and the refunds.</param>
 /// <param name="Chart">What was left per day.</param>
@@ -163,6 +197,9 @@ public sealed record SiteBlock(
     /// <summary>Where its traffic comes from.</summary>
     public SiteOrigins Origins { get; init; } = SiteOrigins.Empty;
 
+    /// <summary>Its most viewed pages and where its visits come from.</summary>
+    public SiteReading Reading { get; init; } = SiteReading.Empty;
+
     /// <summary>What it sold.</summary>
     public SiteMoney Money { get; init; } = SiteMoney.Empty;
 
@@ -196,6 +233,12 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
 
     /// <summary>How many countries the "Países" card names.</summary>
     public const int RankedCountries = 8;
+
+    /// <summary>How many pages the "Páginas mais vistas" card names.</summary>
+    public const int RankedPages = 8;
+
+    /// <summary>How many origins the "De onde vêm as visitas" card names.</summary>
+    public const int RankedReferrers = 6;
 
     /// <summary>How many sites the ranking has.</summary>
     public const int RankedSites = 6;
@@ -587,8 +630,27 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
             LastWeek(site.Visits30DaySeries))
         {
             Origins = OriginsOf([site]),
+            Reading = ReadingOf(site),
         };
     }
+
+    private static SiteReading ReadingOf(SiteOverview site)
+    {
+        double mostViews = site.Pages.Count > 0 ? site.Pages[0].Views : 1;
+        double mostVisits = site.Referrers.Count > 0 ? site.Referrers[0].Visits : 1;
+        double measured = site.Referrers.Sum(r => r.Visits);
+        return new SiteReading(
+            site.Pages.Take(RankedPages).Select(p => new PageRank(PagePath(p.Path), PtBr.Integer(p.Views), p.Views / mostViews)).ToList(),
+            // Only direct visits: a card with that single line says nothing.
+            site.Referrers.All(r => r.Host.Length == 0)
+                ? []
+                : site.Referrers.Take(RankedReferrers).Select(r => new ReferrerRank(
+                    r.Host.Length == 0 ? "Acesso direto" : r.Host, PtBr.Integer(r.Visits),
+                    PtBr.Percent(Math.Round(100 * r.Visits / measured)), r.Visits / mostVisits)).ToList());
+    }
+
+    /// <summary>A path as people read it: the first page by its name and the accents instead of their codes.</summary>
+    private static string PagePath(string path) => path == "/" ? "Página inicial" : Uri.UnescapeDataString(path);
 
     private SiteMoney MoneyOf(IReadOnlyList<SiteSales> sales)
     {

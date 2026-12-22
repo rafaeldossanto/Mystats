@@ -9,13 +9,16 @@ namespace Mystats.Sources.Sites.Analytics;
 /// Reads the traffic of the configured sites from the Cloudflare GraphQL Analytics API every hour and keeps it in
 /// <c>sites_daily</c>.
 /// <list type="bullet">
-/// <item>A site with a <c>CloudflareZoneId</c> gets the zone dataset (requests, unique visitors, bytes, page views and
-/// requests per country).</item>
-/// <item>A site with a <c>WebAnalyticsSiteTag</c> and a <c>CloudflareAccountId</c> gets the Web Analytics dataset (visits and
-/// page views). When a site has both, the page views and visits come from Web Analytics, which counts real browsers.</item>
+/// <item>A site with a <c>CloudflareZoneId</c> gets the zone datasets: requests, unique visitors, bytes and requests per country
+/// of everyone, robots included, and the visits, page views and pages of browsers (<see cref="BrowserVisits"/>).</item>
+/// <item>A site with a <c>WebAnalyticsSiteTag</c> and a <c>CloudflareAccountId</c> gets the Web Analytics dataset: visits, page
+/// views, pages, countries and where the visits came from.</item>
 /// </list>
-/// The countries come from the zone and, for a site without one, from the page views of Web Analytics.
-/// A site never seen in the last 30 days, or with no countries kept yet, is read for 30 days; otherwise for the last 3, because recent days still change.
+/// When a site has both, the zone gives the visits and the pages, because Web Analytics keeps a sample of about 1 in 10 and most
+/// days of a small site come out as zero; only Web Analytics knows the origins. On a day without a single request through the
+/// zone (a domain without the proxy), Web Analytics gives everything.
+/// A site with no day read yet in the last 30 is read for 30 days; otherwise from the last day read, and at least the last 3,
+/// because recent days still change. The sampled datasets are read 3 days at a time: a longer window loses more.
 /// <b>The day is Cloudflare's UTC date</b> (<c>yyyy-MM-dd</c>), not the PC's local day. A day Cloudflare returns nothing for
 /// is stored as zero, and a field a failed dataset did not provide keeps its stored value.
 /// <para>
@@ -79,7 +82,9 @@ internal sealed class AnalyticsCollector : ICollector
                 .Where(d => d.Site == site.Id)
                 .GroupBy(d => d.Day, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
-            DateOnly from = known.Values.All(d => d.Countries is null) ? firstRunStart : today.AddDays(1 - RefreshDays);
+            DateOnly refreshStart = today.AddDays(1 - RefreshDays);
+            string? lastRead = known.Values.Where(d => d.Countries is not null && d.Pages is not null).Max(d => d.Day);
+            DateOnly from = lastRead is null ? firstRunStart : DayKey.Parse(lastRead) is var last && last < refreshStart ? last : refreshStart;
 
             (IReadOnlyList<SitesDailyDocument> documents, bool failed) =
                 await ReadSiteAsync(site, known, from, today, cancellationToken).ConfigureAwait(false);
@@ -119,62 +124,110 @@ internal sealed class AnalyticsCollector : ICollector
             StringComparer.Ordinal);
         var touched = new HashSet<string>(StringComparer.Ordinal);
         bool failed = false;
-        bool hasWebAnalytics = HasWebAnalytics(site);
+        bool browsersFailed = false;
 
         if (HasZone(site))
         {
-            IReadOnlyList<ZoneDay>? rows = await _client.GetZoneDaysAsync(site.CloudflareZoneId!.Trim(), from, to, cancellationToken).ConfigureAwait(false);
+            string zone = site.CloudflareZoneId!.Trim();
+            IReadOnlyList<ZoneDay>? rows = await _client.GetZoneDaysAsync(zone, from, to, cancellationToken).ConfigureAwait(false);
             if (rows is null)
             {
                 failed = true;
             }
             else
             {
-                Dictionary<string, ZoneDay> byDay = Sum(rows, d => d.Day, (a, b) => new ZoneDay(a.Day, a.Requests + b.Requests, a.PageViews + b.PageViews, a.UniqueVisitors + b.UniqueVisitors, a.Bytes + b.Bytes, [.. a.Countries, .. b.Countries]));
+                Dictionary<string, ZoneDay> byDay = Sum(rows, d => d.Day, (a, b) => new ZoneDay(a.Day, a.Requests + b.Requests, a.UniqueVisitors + b.UniqueVisitors, a.Bytes + b.Bytes, [.. a.Countries, .. b.Countries]));
                 foreach (string day in days)
                 {
-                    ZoneDay row = byDay.GetValueOrDefault(day) ?? new ZoneDay(day, 0, 0, 0, 0, []);
-                    SitesDailyDocument document = fresh[day] with
+                    ZoneDay row = byDay.GetValueOrDefault(day) ?? new ZoneDay(day, 0, 0, 0, []);
+                    fresh[day] = fresh[day] with
                     {
                         Requests = row.Requests,
                         UniqueVisitors = row.UniqueVisitors,
                         Bytes = row.Bytes,
                         Countries = row.Countries,
-                        // Web Analytics, when the site has it, owns the page views.
-                        PageViews = hasWebAnalytics ? fresh[day].PageViews : row.PageViews,
                     };
+                    touched.Add(day);
+                }
+            }
+
+            IReadOnlyList<BrowserDay>? browsers = await ReadInWindowsAsync(
+                from, to, (start, end) => _client.GetBrowserDaysAsync(zone, start, end, cancellationToken), d => d.Day).ConfigureAwait(false);
+            if (browsers is null)
+            {
+                failed = browsersFailed = true;
+            }
+            else
+            {
+                Dictionary<string, BrowserDay> byDay = browsers.ToDictionary(d => d.Day, StringComparer.Ordinal);
+                string refreshStart = DayKey.ToText(to.AddDays(1 - RefreshDays));
+                foreach (string day in days)
+                {
+                    // No page on a recent day that had requests is a zero. On an older day, or without any request, it is not known.
+                    long? nobody = fresh[day].Requests > 0 && string.CompareOrdinal(day, refreshStart) >= 0 ? 0 : null;
+                    BrowserDay row = byDay.GetValueOrDefault(day) ?? new BrowserDay(day, nobody, nobody, []);
+                    fresh[day] = fresh[day] with { Visits = row.Visits, PageViews = row.PageViews, Pages = row.Pages };
+                    touched.Add(day);
+                }
+            }
+        }
+
+        if (HasWebAnalytics(site))
+        {
+            string account = site.CloudflareAccountId!.Trim();
+            string tag = site.WebAnalyticsSiteTag!.Trim();
+            IReadOnlyList<WebAnalyticsDay>? rows = await ReadInWindowsAsync(
+                from, to, (start, end) => _client.GetWebAnalyticsDaysAsync(account, tag, start, end, cancellationToken), d => d.Day).ConfigureAwait(false);
+            if (rows is null)
+            {
+                failed = true;
+            }
+            else
+            {
+                Dictionary<string, WebAnalyticsDay> byDay = Sum(rows, d => d.Day, (a, b) => a with { Visits = a.Visits + b.Visits, PageViews = a.PageViews + b.PageViews });
+                foreach (string day in days)
+                {
+                    WebAnalyticsDay row = byDay.GetValueOrDefault(day) ?? new WebAnalyticsDay(day, 0, 0, [], [], []);
+                    SitesDailyDocument document = fresh[day] with { Referrers = row.Referrers };
+                    bool withoutProxy = !HasZone(site) || document.Requests == 0;
+                    if (withoutProxy)
+                    {
+                        document = document with { Visits = row.Visits, PageViews = row.PageViews, Pages = row.Pages, Countries = row.Countries };
+                    }
+                    else if (browsersFailed && document.Pages is null)
+                    {
+                        // Better than nothing until the zone answers: the day stays without pages, so it is read again.
+                        document = document with { Visits = row.Visits, PageViews = row.PageViews };
+                    }
+
                     fresh[day] = document;
                     touched.Add(day);
                 }
             }
         }
 
-        if (hasWebAnalytics)
+        return (days.Where(touched.Contains).Select(d => fresh[d]).ToList(), failed);
+    }
+
+    /// <summary>Reads a period a few days at a time; <c>null</c> when one of the reads fails.</summary>
+    private static async Task<IReadOnlyList<T>?> ReadInWindowsAsync<T>(
+        DateOnly from, DateOnly to, Func<DateOnly, DateOnly, Task<IReadOnlyList<T>?>> read, Func<T, string> day)
+    {
+        var rows = new List<T>();
+        for (DateOnly start = from; start <= to; start = start.AddDays(RefreshDays))
         {
-            IReadOnlyList<WebAnalyticsDay>? rows = await _client
-                .GetWebAnalyticsDaysAsync(site.CloudflareAccountId!.Trim(), site.WebAnalyticsSiteTag!.Trim(), from, to, cancellationToken).ConfigureAwait(false);
-            if (rows is null)
+            DateOnly end = start.AddDays(RefreshDays - 1);
+            if (await read(start, end < to ? end : to).ConfigureAwait(false) is not { } window)
             {
-                failed = true;
+                return null;
             }
-            else
-            {
-                Dictionary<string, WebAnalyticsDay> byDay = Sum(rows, d => d.Day, (a, b) => new WebAnalyticsDay(a.Day, a.Visits + b.Visits, a.PageViews + b.PageViews, a.Countries));
-                foreach (string day in days)
-                {
-                    WebAnalyticsDay row = byDay.GetValueOrDefault(day) ?? new WebAnalyticsDay(day, 0, 0, []);
-                    fresh[day] = fresh[day] with
-                    {
-                        Visits = row.Visits,
-                        PageViews = row.PageViews,
-                        Countries = HasZone(site) ? fresh[day].Countries : row.Countries,
-                    };
-                    touched.Add(day);
-                }
-            }
+
+            // A day belongs to one window only, so it is never added up twice.
+            (string first, string last) = (DayKey.ToText(start), DayKey.ToText(end));
+            rows.AddRange(window.Where(r => string.CompareOrdinal(day(r), first) >= 0 && string.CompareOrdinal(day(r), last) <= 0));
         }
 
-        return (days.Where(touched.Contains).Select(d => fresh[d]).ToList(), failed);
+        return rows;
     }
 
     /// <summary>Rows by day, adding up duplicates of the same day (the caller reads only the days of its window).</summary>

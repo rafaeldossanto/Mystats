@@ -76,7 +76,7 @@ public class DemoDataGeneratorTests
     private static readonly string[] DemoCatalogIds = ["exemplo", "portfolio"];
 
     [Fact]
-    public void Every_day_of_the_sites_has_countries_with_Brazil_first()
+    public void Every_day_of_the_sites_has_countries_pages_and_origins()
     {
         DemoDataSet data = DemoDataGenerator.Generate(At(20));
 
@@ -85,6 +85,8 @@ public class DemoDataGeneratorTests
             Assert.NotEmpty(d.Countries!);
             Assert.Equal("BR", d.Countries!.MaxBy(c => c.Count)!.Country);
             Assert.All(d.Countries!, c => Assert.True(c.Count > 0));
+            Assert.Equal("/", d.Pages!.MaxBy(p => p.Views)!.Path);
+            Assert.Contains(d.Referrers!, r => r.Host.Length > 0);
         });
     }
 

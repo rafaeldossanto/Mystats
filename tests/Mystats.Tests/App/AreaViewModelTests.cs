@@ -436,6 +436,32 @@ public class AreaViewModelTests
     }
 
     [Fact]
+    public async Task A_site_shows_its_most_viewed_pages()
+    {
+        (SitesViewModel vm, _) = await SitesPage(
+            Site("a", "A") with { Pages = [new("/", 1200), new("/pre%C3%A7os", 300)] },
+            Site("b", "B") with { Pages = Enumerable.Range(0, 20).Select(i => new PageTraffic($"/p{i}", 40 - i)).ToList() },
+            Site("c", "C"));
+
+        Assert.Equal([("Página inicial", "1.200", 1.0), ("/preços", "300", 0.25)], vm.Sites[0].Reading.Pages.Select(p => (p.Path, p.ValueText, p.Share)));
+        Assert.Equal(SitesViewModel.RankedPages, vm.Sites[1].Reading.Pages.Count);
+        Assert.False(vm.Sites[2].Reading.HasAny);
+    }
+
+    [Fact]
+    public async Task The_origins_of_the_visits_show_once_a_visit_came_from_somewhere()
+    {
+        (SitesViewModel vm, _) = await SitesPage(
+            Site("a", "A") with { Referrers = [new("", 60), new("social.example.com", 30)] },
+            Site("b", "B") with { Referrers = [new("", 5)] });
+
+        SiteReading reading = vm.Sites[0].Reading;
+        Assert.Equal([("Acesso direto", "60", "67%", 1.0), ("social.example.com", "30", "33%", 0.5)], reading.Referrers.Select(r => (r.Name, r.ValueText, r.ShareText, r.Share)));
+        Assert.Equal((false, true), (reading.HasPages, reading.HasAny));
+        Assert.False(vm.Sites[1].Reading.HasAny); // only direct visits say nothing
+    }
+
+    [Fact]
     public async Task The_sites_summary_adds_up_every_site()
     {
         (SitesViewModel vm, _) = await SitesPage(Site("a", "A"), Site("b", "B", up: false, certificateDays: 3));

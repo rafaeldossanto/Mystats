@@ -2,6 +2,7 @@ using Mystats.Core.Collection;
 using Mystats.Core.Config;
 using Mystats.Core.Overview;
 using Mystats.Data.Documents;
+using Mystats.Data.Overview;
 using Mystats.Data.Tests.Support;
 
 namespace Mystats.Data.Tests;
@@ -265,6 +266,28 @@ public class SitesOverviewTests(MongoFixture mongo)
         Assert.True(overview.Sites[0].CountriesCountRobots);
         Assert.Equal([new CountryTraffic("PT", 4)], overview.Sites[1].Countries);
         Assert.False(overview.Sites[1].CountriesCountRobots);
+    }
+
+    [Fact]
+    public async Task Pages_and_origins_are_summed_over_30_days_the_biggest_first()
+    {
+        static List<SitePageDocument> Pages(params (string Path, long Views)[] rows) => rows.Select(r => new SitePageDocument { Path = r.Path, Views = r.Views }).ToList();
+        static List<SiteReferrerDocument> From(params (string Host, long Visits)[] rows) => rows.Select(r => new SiteReferrerDocument { Host = r.Host, Visits = r.Visits }).ToList();
+        await using TestHost host = await new TestHost(mongo, Configured()).InitializedAsync();
+        await host.SitesDaily.UpsertAsync(
+        [
+            new SitesDailyDocument { Site = "s1", Day = "2026-03-20", Pages = Pages(("/", 5), ("/ajuda", 9)), Referrers = From(("", 3), ("social.example.com", 1)) },
+            new SitesDailyDocument { Site = "s1", Day = "2026-02-19", Pages = Pages(("/", 7)), Referrers = From(("social.example.com", 4)) },
+            new SitesDailyDocument { Site = "s1", Day = "2026-02-18", Pages = Pages(("/antiga", 500)) },
+            new SitesDailyDocument { Site = "s2", Day = "2026-03-20", Pages = Pages(Enumerable.Range(0, 30).Select(i => ($"/p{i:00}", 1L)).ToArray()) },
+        ], Ct);
+
+        SitesOverview overview = await host.SitesQuery.GetAsync(Ct);
+
+        Assert.Equal([new PageTraffic("/", 12), new PageTraffic("/ajuda", 9)], overview.Sites[0].Pages);
+        Assert.Equal([new ReferrerTraffic("social.example.com", 5), new ReferrerTraffic("", 3)], overview.Sites[0].Referrers);
+        Assert.Equal(SitesOverviewQuery.MaxRows, overview.Sites[1].Pages.Count);
+        Assert.Empty(overview.Sites[1].Referrers);
     }
 
     [Fact]
