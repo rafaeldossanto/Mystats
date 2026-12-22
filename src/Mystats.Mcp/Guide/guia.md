@@ -42,6 +42,7 @@ O Mystats junta num banco só as finanças (Pluggy, Open Finance), o uso de IA, 
 
 - Disponibilidade: checagem própria a cada 5 minutos (no ar ou fora, status HTTP, latência, dias até o certificado vencer), guardada por 30 dias.
 - Acessos: visitas, páginas vistas, requisições, visitantes únicos e bytes por dia, da Cloudflare.
+- Países (`countries` em `sites_overview`, soma dos últimos 30 dias): código ISO de duas letras, `T1` para a rede Tor e `XX` para origem desconhecida. Com `countries_count_robots: true` a conta é de requisições, inclusive de robôs; sem isso, é de páginas vistas.
 
 ## Saúde
 

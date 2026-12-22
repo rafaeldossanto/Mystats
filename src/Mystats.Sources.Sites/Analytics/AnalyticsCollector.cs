@@ -9,11 +9,13 @@ namespace Mystats.Sources.Sites.Analytics;
 /// Reads the traffic of the configured sites from the Cloudflare GraphQL Analytics API every hour and keeps it in
 /// <c>sites_daily</c>.
 /// <list type="bullet">
-/// <item>A site with a <c>CloudflareZoneId</c> gets the zone dataset (requests, unique visitors, bytes and page views).</item>
+/// <item>A site with a <c>CloudflareZoneId</c> gets the zone dataset (requests, unique visitors, bytes, page views and
+/// requests per country).</item>
 /// <item>A site with a <c>WebAnalyticsSiteTag</c> and a <c>CloudflareAccountId</c> gets the Web Analytics dataset (visits and
 /// page views). When a site has both, the page views and visits come from Web Analytics, which counts real browsers.</item>
 /// </list>
-/// A site never seen in the last 30 days is read for 30 days; otherwise for the last 3, because recent days still change.
+/// The countries come from the zone and, for a site without one, from the page views of Web Analytics.
+/// A site never seen in the last 30 days, or with no countries kept yet, is read for 30 days; otherwise for the last 3, because recent days still change.
 /// <b>The day is Cloudflare's UTC date</b> (<c>yyyy-MM-dd</c>), not the PC's local day. A day Cloudflare returns nothing for
 /// is stored as zero, and a field a failed dataset did not provide keeps its stored value.
 /// <para>
@@ -77,7 +79,7 @@ internal sealed class AnalyticsCollector : ICollector
                 .Where(d => d.Site == site.Id)
                 .GroupBy(d => d.Day, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
-            DateOnly from = known.Count == 0 ? firstRunStart : today.AddDays(1 - RefreshDays);
+            DateOnly from = known.Values.All(d => d.Countries is null) ? firstRunStart : today.AddDays(1 - RefreshDays);
 
             (IReadOnlyList<SitesDailyDocument> documents, bool failed) =
                 await ReadSiteAsync(site, known, from, today, cancellationToken).ConfigureAwait(false);
@@ -128,15 +130,16 @@ internal sealed class AnalyticsCollector : ICollector
             }
             else
             {
-                Dictionary<string, ZoneDay> byDay = Sum(rows, d => d.Day, (a, b) => new ZoneDay(a.Day, a.Requests + b.Requests, a.PageViews + b.PageViews, a.UniqueVisitors + b.UniqueVisitors, a.Bytes + b.Bytes));
+                Dictionary<string, ZoneDay> byDay = Sum(rows, d => d.Day, (a, b) => new ZoneDay(a.Day, a.Requests + b.Requests, a.PageViews + b.PageViews, a.UniqueVisitors + b.UniqueVisitors, a.Bytes + b.Bytes, [.. a.Countries, .. b.Countries]));
                 foreach (string day in days)
                 {
-                    ZoneDay row = byDay.GetValueOrDefault(day) ?? new ZoneDay(day, 0, 0, 0, 0);
+                    ZoneDay row = byDay.GetValueOrDefault(day) ?? new ZoneDay(day, 0, 0, 0, 0, []);
                     SitesDailyDocument document = fresh[day] with
                     {
                         Requests = row.Requests,
                         UniqueVisitors = row.UniqueVisitors,
                         Bytes = row.Bytes,
+                        Countries = row.Countries,
                         // Web Analytics, when the site has it, owns the page views.
                         PageViews = hasWebAnalytics ? fresh[day].PageViews : row.PageViews,
                     };
@@ -156,11 +159,16 @@ internal sealed class AnalyticsCollector : ICollector
             }
             else
             {
-                Dictionary<string, WebAnalyticsDay> byDay = Sum(rows, d => d.Day, (a, b) => new WebAnalyticsDay(a.Day, a.Visits + b.Visits, a.PageViews + b.PageViews));
+                Dictionary<string, WebAnalyticsDay> byDay = Sum(rows, d => d.Day, (a, b) => new WebAnalyticsDay(a.Day, a.Visits + b.Visits, a.PageViews + b.PageViews, a.Countries));
                 foreach (string day in days)
                 {
-                    WebAnalyticsDay row = byDay.GetValueOrDefault(day) ?? new WebAnalyticsDay(day, 0, 0);
-                    fresh[day] = fresh[day] with { Visits = row.Visits, PageViews = row.PageViews };
+                    WebAnalyticsDay row = byDay.GetValueOrDefault(day) ?? new WebAnalyticsDay(day, 0, 0, []);
+                    fresh[day] = fresh[day] with
+                    {
+                        Visits = row.Visits,
+                        PageViews = row.PageViews,
+                        Countries = HasZone(site) ? fresh[day].Countries : row.Countries,
+                    };
                     touched.Add(day);
                 }
             }

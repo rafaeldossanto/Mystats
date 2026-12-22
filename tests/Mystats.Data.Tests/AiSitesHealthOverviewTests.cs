@@ -219,6 +219,28 @@ public class SitesOverviewTests(MongoFixture mongo)
     }
 
     [Fact]
+    public async Task Countries_are_summed_over_30_days_the_busiest_first()
+    {
+        static List<SiteCountryDocument> Of(params (string Country, long Count)[] rows) => rows.Select(r => new SiteCountryDocument { Country = r.Country, Count = r.Count }).ToList();
+        await using TestHost host = await new TestHost(mongo, Configured()).InitializedAsync();
+        await host.SitesDaily.UpsertAsync(
+        [
+            new SitesDailyDocument { Site = "s1", Day = "2026-03-20", Requests = 60, Countries = Of(("US", 30), ("BR", 30)) },
+            new SitesDailyDocument { Site = "s1", Day = "2026-02-19", Requests = 9, Countries = Of(("BR", 9)) },
+            new SitesDailyDocument { Site = "s1", Day = "2026-02-18", Requests = 500, Countries = Of(("CN", 500)) },
+            new SitesDailyDocument { Site = "s2", Day = "2026-03-20", PageViews = 4, Countries = Of(("PT", 4)) },
+            new SitesDailyDocument { Site = "s2", Day = "2026-03-19", PageViews = 2 },
+        ], Ct);
+
+        SitesOverview overview = await host.SitesQuery.GetAsync(Ct);
+
+        Assert.Equal([new CountryTraffic("BR", 39), new CountryTraffic("US", 30)], overview.Sites[0].Countries);
+        Assert.True(overview.Sites[0].CountriesCountRobots);
+        Assert.Equal([new CountryTraffic("PT", 4)], overview.Sites[1].Countries);
+        Assert.False(overview.Sites[1].CountriesCountRobots);
+    }
+
+    [Fact]
     public async Task A_down_site_shows_as_down_with_its_status()
     {
         await using TestHost host = await new TestHost(mongo, Configured()).InitializedAsync();

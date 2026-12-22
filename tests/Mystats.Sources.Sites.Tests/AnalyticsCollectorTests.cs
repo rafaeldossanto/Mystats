@@ -47,6 +47,22 @@ public sealed class AnalyticsCollectorTests
         """{"data":{"viewer":{"accounts":[{"rumPageloadEventsAdaptiveGroups":[""" + string.Join(',', rows.Select(r =>
             $$$"""{"count":{{{r.PageViews}}},"sum":{"visits":{{{r.Visits}}}},"dimensions":{"date":"{{{r.Day}}}"}}""")) + """]}]}},"errors":null}""";
 
+    private const string ZoneCountriesJson =
+        """
+        {"data":{"viewer":{"zones":[{"httpRequests1dGroups":[{"dimensions":{"date":"2026-03-14"},"uniq":{"uniques":8},"sum":{"requests":100,"pageViews":40,"bytes":900,
+        "countryMap":[{"clientCountryName":"BR","requests":70},{"clientCountryName":"PT","requests":25},{"clientCountryName":"T1","requests":5},{"clientCountryName":"","requests":3},{"clientCountryName":"US","requests":0}]}}]}]}},"errors":null}
+        """;
+
+    private const string WebAnalyticsCountriesJson =
+        """
+        {"data":{"viewer":{"accounts":[{"rumPageloadEventsAdaptiveGroups":[
+        {"count":40,"sum":{"visits":20},"dimensions":{"date":"2026-03-14"}},{"count":10,"sum":{"visits":10},"dimensions":{"date":"2026-03-15"}}],
+        "countries":[{"count":30,"dimensions":{"date":"2026-03-14","countryName":"BR"}},{"count":10,"dimensions":{"date":"2026-03-14","countryName":"CA"}},{"count":10,"dimensions":{"date":"2026-03-15","countryName":"CN"}}]}]}},"errors":null}
+        """;
+
+    private IReadOnlyList<(string Country, long Count)>? CountriesOf(string site, string day) =>
+        _daily.Stored[(site, day)].Countries?.Select(c => (c.Country, c.Count)).ToList();
+
     private const string GraphQlErrorJson =
         """{"data":null,"errors":[{"message":"zone 'x' does not have access to the path","path":["viewer","zones","0","httpRequests1dGroups"],"extensions":{"timestamp":"2026-03-15T12:00:00Z"}}]}""";
 
@@ -75,7 +91,7 @@ public sealed class AnalyticsCollectorTests
         Assert.DoesNotContain('\n', request.Query);
         Assert.Contains("zones(filter: { zoneTag: $zoneTag })", request.Query);
         Assert.Contains("date_geq: $from, date_leq: $to", request.Query);
-        Assert.Contains("sum { requests pageViews bytes } uniq { uniques }", request.Query);
+        Assert.Contains("sum { requests pageViews bytes countryMap { clientCountryName requests } } uniq { uniques }", request.Query);
         Assert.DoesNotContain(TestValues.ZoneTag, request.Query);
         Assert.Equal(TestValues.ZoneTag, request.Variables["zoneTag"]);
     }
@@ -93,6 +109,8 @@ public sealed class AnalyticsCollectorTests
         Assert.Contains("accounts(filter: { accountTag: $accountTag })", request.Query);
         Assert.Contains("rumPageloadEventsAdaptiveGroups(limit: 40, filter: { siteTag: $siteTag, date_geq: $from, date_leq: $to }", request.Query);
         Assert.Contains("count sum { visits } dimensions { date }", request.Query);
+        Assert.Contains("countries: rumPageloadEventsAdaptiveGroups(limit: 5000, filter: { siteTag: $siteTag, date_geq: $from, date_leq: $to }", request.Query);
+        Assert.Contains("count dimensions { date countryName }", request.Query);
         Assert.DoesNotContain(TestValues.AccountTag, request.Query);
         Assert.DoesNotContain(TestValues.SiteTag, request.Query);
         Assert.Equal(TestValues.AccountTag, request.Variables["accountTag"]);
@@ -202,14 +220,63 @@ public sealed class AnalyticsCollectorTests
     [Fact]
     public async Task A_day_of_a_later_run_replaces_the_stored_one_and_older_days_stay()
     {
-        _daily.Stored[("exemplo", "2026-03-14")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-14", Requests = 1, PageViews = 1, UniqueVisitors = 1, Bytes = 1 };
-        _daily.Stored[("exemplo", "2026-03-01")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-01", Requests = 77 };
+        _daily.Stored[("exemplo", "2026-03-14")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-14", Requests = 1, PageViews = 1, UniqueVisitors = 1, Bytes = 1, Countries = [] };
+        _daily.Stored[("exemplo", "2026-03-01")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-01", Requests = 77, Countries = [] };
         _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneJson(("2026-03-14", 500, 400, 100, 9)));
 
         await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
 
         Assert.Equal(500, _daily.Stored[("exemplo", "2026-03-14")].Requests);
         Assert.Equal(77, _daily.Stored[("exemplo", "2026-03-01")].Requests);
+    }
+
+    [Fact]
+    public async Task The_countries_of_a_zone_come_with_its_days()
+    {
+        _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneCountriesJson);
+
+        await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
+
+        // A row with no country or no requests says nothing.
+        Assert.Equal([("BR", 70L), ("PT", 25L), ("T1", 5L)], CountriesOf("exemplo", "2026-03-14"));
+        Assert.Empty(CountriesOf("exemplo", "2026-03-13")!); // read, and nobody came: not the same as never read
+    }
+
+    [Fact]
+    public async Task A_site_without_a_zone_gets_the_countries_of_its_page_views()
+    {
+        _handler.Respond = _ => FakeCloudflareHandler.Json(WebAnalyticsCountriesJson);
+
+        await Collector().CollectAsync(Context(WebAnalyticsSite()), TestContext.Current.CancellationToken);
+
+        Assert.Equal([("BR", 30L), ("CA", 10L)], CountriesOf("portfolio", "2026-03-14"));
+        Assert.Equal([("CN", 10L)], CountriesOf("portfolio", "2026-03-15"));
+        Assert.Empty(CountriesOf("portfolio", "2026-03-13")!);
+    }
+
+    [Fact]
+    public async Task With_both_datasets_the_countries_are_the_ones_of_the_zone()
+    {
+        SiteSettings both = ZoneSite() with { WebAnalyticsSiteTag = TestValues.SiteTag, CloudflareAccountId = TestValues.AccountTag };
+        _handler.Respond = request => FakeCloudflareHandler.Json(request.IsZone ? ZoneCountriesJson : WebAnalyticsCountriesJson);
+
+        await Collector().CollectAsync(Context(both), TestContext.Current.CancellationToken);
+
+        Assert.Equal([("BR", 70L), ("PT", 25L), ("T1", 5L)], CountriesOf("exemplo", "2026-03-14"));
+        Assert.Empty(CountriesOf("exemplo", "2026-03-15")!);
+    }
+
+    [Fact]
+    public async Task A_site_stored_before_the_countries_were_kept_is_read_for_30_days_once()
+    {
+        _daily.Stored[("exemplo", "2026-03-14")] = new SitesDailyDocument { Site = "exemplo", Day = "2026-03-14", Requests = 100, Visits = 9 };
+        _handler.Respond = _ => FakeCloudflareHandler.Json(ZoneCountriesJson);
+
+        await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
+        await Collector().CollectAsync(Context(ZoneSite()), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["2026-02-14", "2026-03-13"], _handler.Requests.Select(r => r.Variables["from"]));
+        Assert.Equal(9, _daily.Stored[("exemplo", "2026-03-14")].Visits);
     }
 
     [Fact]

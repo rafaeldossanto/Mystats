@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Mystats.Core.Collection;
 using Mystats.Core.Config;
+using Mystats.Data.Documents;
 
 namespace Mystats.Sources.Sites.Analytics;
 
@@ -31,12 +32,15 @@ internal sealed class CloudflareClient
     private const string ZoneQuery =
         "query ($zoneTag: string, $from: Date!, $to: Date!) { viewer { zones(filter: { zoneTag: $zoneTag }) { "
         + "httpRequests1dGroups(limit: 40, filter: { date_geq: $from, date_leq: $to }, orderBy: [date_ASC]) { "
-        + "dimensions { date } sum { requests pageViews bytes } uniq { uniques } } } } }";
+        + "dimensions { date } sum { requests pageViews bytes countryMap { clientCountryName requests } } uniq { uniques } } } } }";
 
+    // The countries are the same dataset again, under an alias: a row per day and country (5,000 cover 30 days).
     private const string WebAnalyticsQuery =
         "query ($accountTag: string, $siteTag: string, $from: Date!, $to: Date!) { viewer { accounts(filter: { accountTag: $accountTag }) { "
         + "rumPageloadEventsAdaptiveGroups(limit: 40, filter: { siteTag: $siteTag, date_geq: $from, date_leq: $to }, orderBy: [date_ASC]) { "
-        + "count sum { visits } dimensions { date } } } } }";
+        + "count sum { visits } dimensions { date } } "
+        + "countries: rumPageloadEventsAdaptiveGroups(limit: 5000, filter: { siteTag: $siteTag, date_geq: $from, date_leq: $to }, orderBy: [date_ASC]) { "
+        + "count dimensions { date countryName } } } } }";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -82,7 +86,8 @@ internal sealed class CloudflareClient
                 return null;
             }
 
-            days.Add(new ZoneDay(day, group.Sum?.Requests ?? 0, group.Sum?.PageViews ?? 0, group.Uniq?.Uniques ?? 0, group.Sum?.Bytes ?? 0));
+            days.Add(new ZoneDay(day, group.Sum?.Requests ?? 0, group.Sum?.PageViews ?? 0, group.Uniq?.Uniques ?? 0, group.Sum?.Bytes ?? 0,
+                Countries((group.Sum?.Countries ?? []).Select(c => (c.Country, c.Requests)))));
         }
 
         return days;
@@ -97,11 +102,13 @@ internal sealed class CloudflareClient
             new Dictionary<string, string> { ["accountTag"] = accountTag, ["siteTag"] = siteTag, ["from"] = DayKey.ToText(from), ["to"] = DayKey.ToText(to) },
             cancellationToken).ConfigureAwait(false);
 
-        List<WebAnalyticsDayGroup>? groups = answer.HasErrors ? null : answer.Data?.Viewer?.Accounts?.FirstOrDefault()?.Days;
-        if (groups is null)
+        AccountNode? account = answer.HasErrors ? null : answer.Data?.Viewer?.Accounts?.FirstOrDefault();
+        if (account?.Days is not { } groups)
         {
             return null;
         }
+
+        ILookup<string?, WebAnalyticsDayGroup> countries = (account.Countries ?? []).ToLookup(g => g.Dimensions?.Date, StringComparer.Ordinal);
 
         var days = new List<WebAnalyticsDay>(groups.Count);
         foreach (WebAnalyticsDayGroup group in groups)
@@ -111,11 +118,19 @@ internal sealed class CloudflareClient
                 return null;
             }
 
-            days.Add(new WebAnalyticsDay(day, group.Sum?.Visits ?? 0, group.Count ?? 0));
+            days.Add(new WebAnalyticsDay(day, group.Sum?.Visits ?? 0, group.Count ?? 0,
+                Countries(countries[group.Dimensions!.Date].Select(c => (c.Dimensions?.Country, c.Count)))));
         }
 
         return days;
     }
+
+    /// <summary>The countries with traffic, one line each; a row without a country is left out.</summary>
+    private static List<SiteCountryDocument> Countries(IEnumerable<(string? Country, long? Count)> rows) => rows
+        .Where(r => r is { Country.Length: > 0, Count: > 0 })
+        .GroupBy(r => r.Country!, StringComparer.Ordinal)
+        .Select(g => new SiteCountryDocument { Country = g.Key, Count = g.Sum(r => r.Count!.Value) })
+        .ToList();
 
     private static bool TryDay(DateDimension? dimension, out string day)
     {

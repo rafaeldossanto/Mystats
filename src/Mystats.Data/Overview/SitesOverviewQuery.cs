@@ -71,11 +71,23 @@ public sealed class SitesOverviewQuery : ISitesOverviewQuery
                 series[^1].Value,
                 SumOrNull(series.Where(p => string.CompareOrdinal(p.Day, sevenDaysStart) >= 0)),
                 SumOrNull(series),
-                series));
+                series)
+            {
+                Countries = Countries(byDay.Values),
+                CountriesCountRobots = byDay.Values.Any(d => d is { Countries.Count: > 0, Requests: not null }),
+            });
         }
 
         return new SitesOverview(analytics, uptime, sites);
     }
+
+    private static List<CountryTraffic> Countries(IEnumerable<SitesDailyDocument> days) => days
+        .SelectMany(d => d.Countries ?? [])
+        .GroupBy(c => c.Country, StringComparer.Ordinal)
+        .Select(c => new CountryTraffic(c.Key, c.Sum(d => d.Count)))
+        .Where(c => c.Count > 0)
+        .OrderByDescending(c => c.Count).ThenBy(c => c.Country, StringComparer.Ordinal)
+        .ToList();
 
     private static long? SumOrNull(IEnumerable<DailyPoint<long?>> points)
     {

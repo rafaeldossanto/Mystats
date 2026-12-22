@@ -161,7 +161,7 @@ internal static class Seed
 
         await host.Repo<ISitesDailyRepository>().UpsertAsync(
         [
-            new SitesDailyDocument { Site = "exemplo", Day = "2026-03-20", Visits = 12, PageViews = 30 },
+            new SitesDailyDocument { Site = "exemplo", Day = "2026-03-20", Visits = 12, PageViews = 30, Countries = [new SiteCountryDocument { Country = "BR", Count = 30 }] },
             new SitesDailyDocument { Site = "outro", Day = "2026-03-20", Visits = 3 },
         ], ct);
         await host.Repo<ISitesCheckRepository>().UpsertAsync(

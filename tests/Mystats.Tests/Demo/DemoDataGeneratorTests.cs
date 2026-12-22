@@ -72,6 +72,19 @@ public class DemoDataGeneratorTests
     private static readonly string[] DemoCatalogIds = ["exemplo", "portfolio"];
 
     [Fact]
+    public void Every_day_of_the_sites_has_countries_with_Brazil_first()
+    {
+        DemoDataSet data = DemoDataGenerator.Generate(At(20));
+
+        Assert.All(data.SitesDaily, d =>
+        {
+            Assert.NotEmpty(d.Countries!);
+            Assert.Equal("BR", d.Countries!.MaxBy(c => c.Count)!.Country);
+            Assert.All(d.Countries!, c => Assert.True(c.Count > 0));
+        });
+    }
+
+    [Fact]
     public void Money_is_positive_with_two_decimals_and_ids_are_unique()
     {
         DemoDataSet data = DemoDataGenerator.Generate(At(20));

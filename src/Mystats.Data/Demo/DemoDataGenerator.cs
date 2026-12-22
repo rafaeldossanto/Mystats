@@ -467,14 +467,42 @@ public static class DemoDataGenerator
                 Requests = visits * 35,
                 UniqueVisitors = (long)(visits * 0.7),
                 Bytes = visits * 35 * 45_000,
+                Countries = SiteCountries("exemplo", day, visits * 35),
             });
 
             // The second site has no proxy: only Web Analytics numbers exist.
             long portfolioVisits = (long)(60 * (0.4 + Unit($"visits|portfolio|{day}")));
-            result.Add(new SitesDailyDocument { Site = "portfolio", Day = day, Visits = portfolioVisits, PageViews = (long)(portfolioVisits * 1.4) });
+            long portfolioPages = (long)(portfolioVisits * 1.4);
+            result.Add(new SitesDailyDocument
+            {
+                Site = "portfolio",
+                Day = day,
+                Visits = portfolioVisits,
+                PageViews = portfolioPages,
+                Countries = SiteCountries("portfolio", day, portfolioPages),
+            });
         }
 
         return result;
+    }
+
+    /// <summary>A day's traffic split among countries: most of it from Brazil, the rest spread over the world.</summary>
+    private static List<SiteCountryDocument> SiteCountries(string site, string day, long total)
+    {
+        (string Country, double Weight)[] weights =
+        [
+            ("BR", 46), ("US", 15), ("PT", 9), ("AR", 5), ("DE", 4), ("MX", 3.4), ("FR", 2.8), ("GB", 2.6), ("ES", 2.4), ("JP", 1.8), ("CA", 1.6),
+            ("IN", 1.5), ("CO", 1.2), ("CL", 1.1), ("AO", 0.9), ("IT", 0.8), ("AU", 0.7), ("NL", 0.7), ("ZA", 0.5), ("KR", 0.4), ("SG", 0.3), ("MZ", 0.3),
+        ];
+        double all = weights.Sum(w => w.Weight);
+        return weights
+            .Select(w => new SiteCountryDocument
+            {
+                Country = w.Country,
+                Count = (long)(total * w.Weight / all * (0.7 + (0.6 * Unit($"country|{site}|{w.Country}|{day}")))),
+            })
+            .Where(c => c.Count > 0)
+            .ToList();
     }
 
     private static List<SiteCheckDocument> SiteChecks(DateTimeOffset now, string today, TimeProvider time)

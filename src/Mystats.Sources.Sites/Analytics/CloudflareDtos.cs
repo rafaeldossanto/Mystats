@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Mystats.Data.Documents;
 
 namespace Mystats.Sources.Sites.Analytics;
 
@@ -56,6 +57,18 @@ internal sealed class ZoneSums
 
     [JsonPropertyName("bytes")]
     public long? Bytes { get; init; }
+
+    [JsonPropertyName("countryMap")]
+    public List<ZoneCountry>? Countries { get; init; }
+}
+
+internal sealed class ZoneCountry
+{
+    [JsonPropertyName("clientCountryName")]
+    public string? Country { get; init; }
+
+    [JsonPropertyName("requests")]
+    public long? Requests { get; init; }
 }
 
 internal sealed class ZoneUniques
@@ -68,6 +81,9 @@ internal sealed class DateDimension
 {
     [JsonPropertyName("date")]
     public string? Date { get; init; }
+
+    [JsonPropertyName("countryName")]
+    public string? Country { get; init; }
 }
 
 internal sealed class WebAnalyticsData
@@ -86,6 +102,9 @@ internal sealed class AccountNode
 {
     [JsonPropertyName("rumPageloadEventsAdaptiveGroups")]
     public List<WebAnalyticsDayGroup>? Days { get; init; }
+
+    [JsonPropertyName("countries")]
+    public List<WebAnalyticsDayGroup>? Countries { get; init; }
 }
 
 internal sealed class WebAnalyticsDayGroup
@@ -107,7 +126,7 @@ internal sealed class WebAnalyticsSums
 }
 
 /// <summary>One day of a zone, as Cloudflare counted it (UTC day).</summary>
-internal sealed record ZoneDay(string Day, long Requests, long PageViews, long UniqueVisitors, long Bytes);
+internal sealed record ZoneDay(string Day, long Requests, long PageViews, long UniqueVisitors, long Bytes, IReadOnlyList<SiteCountryDocument> Countries);
 
 /// <summary>One day of a Web Analytics site, as Cloudflare counted it (UTC day).</summary>
-internal sealed record WebAnalyticsDay(string Day, long Visits, long PageViews);
+internal sealed record WebAnalyticsDay(string Day, long Visits, long PageViews, IReadOnlyList<SiteCountryDocument> Countries);

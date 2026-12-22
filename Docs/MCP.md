@@ -62,7 +62,7 @@ Todas são marcadas como somente leitura, não destrutivas, idempotentes e sem m
 
 | Ferramenta | O que devolve |
 |---|---|
-| `sites_overview` | O mesmo resumo da tela de sites |
+| `sites_overview` | O mesmo resumo da tela de sites, com os países de onde vieram os acessos em 30 dias |
 | `sites_analytics_daily` | Requisições e visitantes por dia (`from`, `to`, `site`) |
 | `sites_checks` | Checagens de disponibilidade (`site`, `hours` até 720, `limit`) |
 

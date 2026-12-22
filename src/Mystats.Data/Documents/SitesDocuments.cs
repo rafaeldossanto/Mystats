@@ -23,6 +23,22 @@ public sealed record SitesDailyDocument
 
     /// <summary>Bytes served.</summary>
     public long? Bytes { get; init; }
+
+    /// <summary>
+    /// Traffic per country: the requests of the zone, or the page views of Web Analytics for a site without one. <c>null</c>
+    /// on a day read before countries were kept; empty on a day without traffic.
+    /// </summary>
+    public IReadOnlyList<SiteCountryDocument>? Countries { get; init; }
+}
+
+/// <summary>The traffic of one country in a <see cref="SitesDailyDocument"/>.</summary>
+public sealed record SiteCountryDocument
+{
+    /// <summary>ISO 3166-1 alpha-2 code, as Cloudflare gives it.</summary>
+    public string Country { get; init; } = "";
+
+    /// <summary>Requests, or page views.</summary>
+    public long Count { get; init; }
 }
 
 /// <summary>

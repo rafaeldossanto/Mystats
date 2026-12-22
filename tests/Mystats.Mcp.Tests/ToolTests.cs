@@ -209,6 +209,7 @@ public sealed class ToolTests(MongoFixture mongo)
 
             JsonElement analytics = await McpHost.CallAsync(client, "sites_analytics_daily", new { site = "exemplo" });
             Assert.Equal(1, analytics.GetProperty("count").GetInt32());
+            Assert.False(analytics.GetProperty("items")[0].TryGetProperty("countries", out _)); // only in the overview, added up
 
             JsonElement lastDay = await McpHost.CallAsync(client, "sites_checks");
             Assert.Equal(1, lastDay.GetProperty("count").GetInt32());

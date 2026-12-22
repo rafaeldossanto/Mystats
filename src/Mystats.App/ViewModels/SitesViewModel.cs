@@ -1,4 +1,5 @@
 using System.Globalization;
+using Mystats.App.Controls;
 using Mystats.App.Formatting;
 using Mystats.Core.Collection;
 using Mystats.Core.Overview;
@@ -75,6 +76,31 @@ public sealed record SiteRank(SiteBlock Site, string ValueText, double Share);
 /// <param name="Share">Those visits against the best of the 7 days, 0 to 1.</param>
 public sealed record SiteDay(string DayText, string ValueText, double Share);
 
+/// <summary>A line of the "Países" card.</summary>
+/// <param name="Name">The country.</param>
+/// <param name="ValueText">Its traffic in 30 days.</param>
+/// <param name="ShareText">Its part of all the traffic.</param>
+/// <param name="Share">Its traffic against the busiest country's, 0 to 1.</param>
+/// <param name="Point">Its point on the globe, or <c>null</c> when it is not a place (Tor, unknown).</param>
+public sealed record CountryRank(string Name, string ValueText, string ShareText, double Share, GlobePoint? Point);
+
+/// <summary>Where the traffic of the last 30 days came from: the globe and the "Países" card.</summary>
+/// <param name="Points">The countries on the globe, the busiest first.</param>
+/// <param name="Top">The busiest countries.</param>
+/// <param name="CountText">How many countries there are.</param>
+/// <param name="TotalText">All the traffic.</param>
+/// <param name="MoreText">What the card says about the countries it leaves out, or empty.</param>
+/// <param name="Note">What was counted.</param>
+public sealed record SiteOrigins(
+    IReadOnlyList<GlobePoint> Points, IReadOnlyList<CountryRank> Top, string CountText, string TotalText, string MoreText, string Note)
+{
+    /// <summary>No data: the cards are not shown.</summary>
+    public static SiteOrigins Empty { get; } = new([], [], string.Empty, string.Empty, string.Empty, string.Empty);
+
+    /// <summary>Whether there is a country to show.</summary>
+    public bool HasCountries => Top.Count > 0;
+}
+
 /// <summary>Visits per day with what the chart card says about them.</summary>
 /// <param name="TotalText">Visits in 30 days.</param>
 /// <param name="TrendText">The last 7 full days against the 7 before them, or empty.</param>
@@ -121,6 +147,9 @@ public sealed record SiteBlock(
     IReadOnlyList<CardLine> Facts,
     IReadOnlyList<SiteDay> Week)
 {
+    /// <summary>Where its traffic comes from.</summary>
+    public SiteOrigins Origins { get; init; } = SiteOrigins.Empty;
+
     /// <summary>The address without the scheme, for the row.</summary>
     public string Host => Uri.TryCreate(Url, UriKind.Absolute, out Uri? uri) ? uri.Host + uri.AbsolutePath.TrimEnd('/') : Url;
 
@@ -148,6 +177,9 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
 
     /// <summary>How many sites the overview card lists by name; the others become one line.</summary>
     public const int CardSites = 5;
+
+    /// <summary>How many countries the "Países" card names.</summary>
+    public const int RankedCountries = 8;
 
     /// <summary>How many sites the ranking has.</summary>
     public const int RankedSites = 6;
@@ -205,6 +237,10 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
     /// <summary>The visits of all sites together, per day.</summary>
     [ObservableProperty]
     private SiteVisits _totalVisits = new(PtBr.Missing, string.Empty, Tone.Neutral, ChartModel.Empty);
+
+    /// <summary>Where the traffic of all sites together comes from.</summary>
+    [ObservableProperty]
+    private SiteOrigins _origins = SiteOrigins.Empty;
 
     /// <summary>The most visited sites of the last 30 days.</summary>
     [ObservableProperty]
@@ -290,6 +326,7 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
 
         IReadOnlyList<DailyPoint<long?>> total = Sum(overview.Sites);
         TotalVisits = VisitsOf(Total(overview.Sites, s => s.Visits30Days), total, today);
+        Origins = OriginsOf(overview.Sites);
         Summary = Stats(overview, Spark(total));
         long most = Math.Max(1, overview.Sites.Max(s => s.Visits30Days) ?? 0);
         Ranking = overview.Sites.Zip(Sites)
@@ -500,7 +537,46 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
                 new CardLine("Melhor dia", best is null ? PtBr.Missing : $"{PtBr.Integer(best.Value!.Value)} em {PtBr.ShortDay(best.Day)}"),
                 new CardLine("Posição em visitas", place is { } p1 ? $"{p1}º de {placed}" : PtBr.Missing),
             ],
-            LastWeek(site.Visits30DaySeries));
+            LastWeek(site.Visits30DaySeries))
+        {
+            Origins = OriginsOf([site]),
+        };
+    }
+
+    private static SiteOrigins OriginsOf(IReadOnlyList<SiteOverview> sites)
+    {
+        List<CountryTraffic> countries = sites
+            .SelectMany(s => s.Countries)
+            .GroupBy(c => c.Country, StringComparer.Ordinal)
+            .Select(c => new CountryTraffic(c.Key, c.Sum(t => t.Count)))
+            .OrderByDescending(c => c.Count).ThenBy(c => c.Country, StringComparer.Ordinal)
+            .ToList();
+        if (countries.Count == 0)
+        {
+            return SiteOrigins.Empty;
+        }
+
+        double total = countries.Sum(c => c.Count);
+        double most = countries[0].Count;
+        List<CountryRank> ranks = countries.Select(c =>
+        {
+            string name = Countries.NameOf(c.Country);
+            string value = PtBr.Integer(c.Count);
+            GlobePoint? point = Countries.Find(c.Country) is { } place
+                ? new GlobePoint(new GlobePlace(place.Latitude, place.Longitude), name, value, c.Count / most)
+                : null;
+            return new CountryRank(name, value, PtBr.Percent(Math.Round(100 * c.Count / total)), c.Count / most, point);
+        }).ToList();
+
+        int places = ranks.Count(r => r.Point is not null);
+        int more = ranks.Count - RankedCountries;
+        return new SiteOrigins(
+            ranks.Where(r => r.Point is not null).Select(r => r.Point!).ToList(),
+            ranks.Take(RankedCountries).ToList(),
+            places == 1 ? "1 país" : $"{places} países",
+            PtBr.Integer(countries.Sum(c => c.Count)),
+            more > 0 ? $"e mais {more}" : string.Empty,
+            sites.Any(s => s.CountriesCountRobots) ? "Conta tudo o que passou pela Cloudflare, inclusive robôs." : "Conta as páginas vistas.");
     }
 
     private static string Visits(long? value) => value is { } v ? PtBr.Integer(v) : PtBr.Missing;

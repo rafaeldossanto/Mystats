@@ -69,7 +69,7 @@ query ($zoneTag: string, $from: Date!, $to: Date!) {
   viewer { zones(filter: { zoneTag: $zoneTag }) {
     httpRequests1dGroups(limit: 40, filter: { date_geq: $from, date_leq: $to }, orderBy: [date_ASC]) {
       dimensions { date }
-      sum { requests pageViews bytes }
+      sum { requests pageViews bytes countryMap { clientCountryName requests } }
       uniq { uniques }
     }
   } }
@@ -86,6 +86,10 @@ query ($accountTag: string, $siteTag: string, $from: Date!, $to: Date!) {
       sum { visits }
       dimensions { date }
     }
+    countries: rumPageloadEventsAdaptiveGroups(limit: 5000, filter: { siteTag: $siteTag, date_geq: $from, date_leq: $to }, orderBy: [date_ASC]) {
+      count
+      dimensions { date countryName }
+    }
   } }
 }
 ```
@@ -94,7 +98,9 @@ query ($accountTag: string, $siteTag: string, $from: Date!, $to: Date!) {
 
 Mapeamento para `sites_daily`: zona → `requests`, `pageViews`, `uniqueVisitors` (`uniq.uniques`) e `bytes`; Web Analytics → `visits` (`sum.visits`) e `pageViews` (`count`). Quando o site tem os dois, as **páginas vistas e as visitas vêm do Web Analytics** (conta navegadores de verdade) e o resto vem da zona.
 
-- **Janela:** um site que ainda não tem nenhum dia gravado nos últimos 30 dias lê **30 dias** (a janela termina hoje); depois, **os últimos 3 dias**, porque os dias recentes ainda mudam. Um site novo tem a sua própria janela de 30 dias.
+**Países** (`countries`, uma lista `{ country, count }` por dia): com zona, são as requisições por país (`countryMap`), que incluem os robôs; sem zona, são as páginas vistas do Web Analytics por país. Os códigos são os da Cloudflare: ISO de duas letras, `T1` para a rede Tor e `XX` para origem desconhecida. A tela de Sites soma os 30 dias no globo e na lista "Países", e diz embaixo o que foi contado.
+
+- **Janela:** um site que ainda não tem nenhum dia gravado nos últimos 30 dias, ou que foi gravado antes de existirem os países, lê **30 dias** (a janela termina hoje); depois, **os últimos 3 dias**, porque os dias recentes ainda mudam. Um site novo tem a sua própria janela de 30 dias.
 - **O dia é a data da Cloudflare, em UTC** (`yyyy-MM-dd`), não o dia local do PC: perto da meia-noite de Brasília, o "hoje" da Cloudflare pode já ser o dia seguinte. As telas leem por dia local, então a diferença de até 3 horas aparece nesses dias de borda.
 - A Cloudflare não devolve os dias sem tráfego: dentro da janela de uma consulta que deu certo, eles são gravados com **zero**. O que uma consulta que falhou não trouxe **mantém o valor já gravado**.
 
@@ -114,7 +120,7 @@ As mensagens são fixas, em português, e nunca levam domínio, zona, conta, tok
 
 ## Limites e pendências
 
-- **Os nomes do Web Analytics (`rumPageloadEventsAdaptiveGroups`, `siteTag`, `sum { visits }`, `count`, a dimensão `date`) não estão na documentação pública da Cloudflare.** Vêm de relatos e códigos de terceiros. A página oficial sobre o GraphQL (`developers.cloudflare.com/analytics/graphql-api/`) confirma o endpoint, o `Authorization: Bearer`, o formato `viewer { zones / accounts }`, o filtro `zoneTag`/`accountTag` e a forma do array `errors`. Ela **não cita** `httpRequests1dGroups`, mas descreve o conjunto vizinho `httpRequests1mGroups` com `sum { pageViews requests bytes }`, `uniq { uniques }`, `date_geq`/`date_leq` e uma dimensão `date`. Por isso a primeira coleta com a conta real é a prova final: se uma consulta falhar, o sintoma é o `ProviderError` do último item da tabela acima.
+- **As duas consultas foram conferidas em 22/12/2026 numa conta real do plano gratuito**, com a janela de 30 dias, e responderam sem erro. Os nomes do Web Analytics (`rumPageloadEventsAdaptiveGroups`, `siteTag`, `sum { visits }`, `count`, `countryName`) não estão na documentação pública da Cloudflare, então podem mudar sem aviso: o sintoma seria o `ProviderError` do último item da tabela acima.
 - A retenção do `httpRequests1dGroups` por plano não está na documentação lida; a janela de 30 dias é pequena de propósito. O Web Analytics guarda eventos brutos por pouco tempo e amostra os mais antigos, então o histórico do Mystats (o snapshot diário) é a cópia que importa.
 - A documentação não cita o `Retry-After`; o coletor repassa o `Retry-After` ao agendador quando ele vier.
 - O Web Analytics devolve números amostrados em sites pequenos (`sampleInterval`); o Mystats grava o que vem, sem corrigir.

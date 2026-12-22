@@ -329,6 +329,45 @@ public class AreaViewModelTests
     }
 
     [Fact]
+    public async Task The_countries_of_all_sites_are_added_up_the_busiest_first()
+    {
+        (SitesViewModel vm, _) = await SitesPage(
+            Site("a", "A") with { Countries = [new("BR", 600), new("T1", 100)], CountriesCountRobots = true },
+            Site("b", "B") with { Countries = [new("US", 200), new("BR", 100)] },
+            Site("c", "C"));
+
+        Assert.Equal(["Brasil", "Estados Unidos", "Rede Tor"], vm.Origins.Top.Select(c => c.Name));
+        Assert.Equal(["700", "200", "100"], vm.Origins.Top.Select(c => c.ValueText));
+        Assert.Equal(["70%", "20%", "10%"], vm.Origins.Top.Select(c => c.ShareText));
+        Assert.Equal(["Brasil", "Estados Unidos"], vm.Origins.Points.Select(p => p.Name)); // Tor is not a place
+        Assert.Null(vm.Origins.Top[2].Point);
+        Assert.Equal(("2 países", "1.000", string.Empty), (vm.Origins.CountText, vm.Origins.TotalText, vm.Origins.MoreText));
+        Assert.Contains("robôs", vm.Origins.Note);
+
+        Assert.Equal(("1 país", "700"), (vm.Sites[0].Origins.CountText, vm.Sites[0].Origins.TotalText));
+        Assert.DoesNotContain("robôs", vm.Sites[1].Origins.Note);
+        Assert.False(vm.Sites[2].Origins.HasCountries);
+    }
+
+    [Fact]
+    public async Task The_countries_card_names_the_first_ones_and_counts_the_rest()
+    {
+        string[] codes = ["BR", "US", "PT", "AR", "DE", "MX", "FR", "GB", "ES", "JP"];
+        (SitesViewModel vm, _) = await SitesPage(Site("a", "A") with { Countries = codes.Select((c, i) => new CountryTraffic(c, 100 - i)).ToList() });
+
+        Assert.Equal(SitesViewModel.RankedCountries, vm.Origins.Top.Count);
+        Assert.Equal("e mais 2", vm.Origins.MoreText);
+        Assert.Equal(10, vm.Origins.Points.Count);
+    }
+
+    [Fact]
+    public async Task Without_countries_the_globe_is_not_shown()
+    {
+        (SitesViewModel vm, _) = await SitesPage(Site("a", "A"));
+        Assert.False(vm.Origins.HasCountries);
+    }
+
+    [Fact]
     public async Task The_sites_summary_adds_up_every_site()
     {
         (SitesViewModel vm, _) = await SitesPage(Site("a", "A"), Site("b", "B", up: false, certificateDays: 3));
