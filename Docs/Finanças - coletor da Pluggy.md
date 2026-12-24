@@ -77,6 +77,7 @@ A Pluggy só entrega faturas fechadas, então a fatura em andamento é estimada 
 - de cada lançamento do cartão guarda-se o `creditCardMetadata` da Pluggy: `billId`, data da compra, número e total de parcelas (`CardTransactionInfo`, sem número de cartão). Sem esses campos, "PARCELA 3/10" ou "PARC 03/10" na descrição dá o número da parcela. Lançamento com `billId` de uma fatura fechada fica nela; sem `billId`, vale a data;
 - para ter a fatura anterior inteira, a coleta lê os lançamentos do cartão dos últimos 3 meses (a reconciliação de apagados continua só na janela normal);
 - o saldo comprometido do cartão só substitui a soma quando é confiável: leitura completa há menos de 2 dias (`CardSourceAt`), em reais, limite − disponível igual ao saldo, faturas anteriores pagas e o pagamento da última conferido; dele se descontam as parcelas dos meses seguintes. Sem isso, a previsão fica marcada como desatualizada ou usa a soma dos lançamentos;
+- as parcelas dos meses seguintes saem somadas (`BillForecast.LaterInstallments`) e separadas pelo mês de vencimento da fatura (`LaterInstallmentsByMonth`), a partir do mês depois da fatura aberta. Cada mês traz só as parcelas já compradas, não o total daquela fatura;
 - a fatura estimada aparece em "Próximas faturas" como **estimativa** (sem aviso de vencimento), e os totais são somados por mês de vencimento (`FinanceOverview.BillMonths`);
 - cartão sem nenhuma fatura fechada não tem fatura aberta nem próxima;
 - a próxima fatura é a de vencimento mais próximo com status `Closed` ou `Overdue`;

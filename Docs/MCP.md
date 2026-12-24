@@ -38,7 +38,7 @@ Todas são marcadas como somente leitura, não destrutivas, idempotentes e sem m
 
 | Ferramenta | O que devolve |
 |---|---|
-| `finance_overview` | O mesmo resumo da tela de finanças, com os cartões (fatura aberta estimada e próxima fatura fechada) |
+| `finance_overview` | O mesmo resumo da tela de finanças, com os cartões (fatura aberta estimada, parcelas já compradas por mês das faturas seguintes e próxima fatura fechada) |
 | `finance_accounts` | Contas, com tipo, instituição, moeda e saldo |
 | `finance_transactions` | Transações de um período, com busca por texto (sem diferenciar maiúsculas e acentos) e filtros de conta, categoria, direção, valor e só gastos; os totais somam tudo o que casou (`from`, `to`, `month`, `account_id`, `query`, `category`, `direction`, `min_amount`, `max_amount`, `spending_only`, `limit`) |
 | `finance_spending` | Gastos agrupados por categoria, estabelecimento, conta, mês, semana, dia da semana ou dia, com a parte de cada grupo e a comparação com o período anterior (`group_by`, `compare`, mais os filtros) |

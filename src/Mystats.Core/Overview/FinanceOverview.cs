@@ -103,7 +103,19 @@ public sealed record BillMonth(string Month, decimal Total, bool IsEstimate, boo
 /// <summary>All components are in the card currency. Difference is already included in the estimate.</summary>
 public sealed record BillForecast(
     decimal NetCharges, decimal ProjectedInstallments, decimal LaterInstallments,
-    bool UsesBalance, decimal Difference, bool IsStale, string? SourceDay);
+    bool UsesBalance, decimal Difference, bool IsStale, string? SourceDay)
+{
+    /// <summary>
+    /// <see cref="LaterInstallments"/> split by the month its bills are due, ascending; the months add up to it. It holds only
+    /// the installments already bought, not the whole bill of that month. Empty when no plan goes past the open bill.
+    /// </summary>
+    public IReadOnlyList<InstallmentMonth> LaterInstallmentsByMonth { get; init; } = [];
+}
+
+/// <summary>The installments that fall on the card bill due in one month.</summary>
+/// <param name="Month">Due month of the bill, <c>yyyy-MM</c>.</param>
+/// <param name="Total">Sum of the installments.</param>
+public sealed record InstallmentMonth(string Month, decimal Total);
 
 /// <summary>One of the biggest spendings of the month.</summary>
 /// <param name="Date">Transaction day, <c>yyyy-MM-dd</c>.</param>

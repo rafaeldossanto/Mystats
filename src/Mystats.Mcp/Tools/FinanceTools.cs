@@ -61,7 +61,7 @@ public sealed class FinanceTools
     [McpServerTool(Name = "finance_overview", Title = "Resumo das finanças", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description(
         "Resumo das finanças como na tela do Mystats: saldo, investido, dívida de cartão, patrimônio e sua evolução, gastos do mês contra o mesmo trecho do mês passado " +
-        "(total e por categoria), maiores gastos do mês, próximas faturas e cada cartão (limite, fatura aberta estimada e próxima fatura fechada).")]
+        "(total e por categoria), maiores gastos do mês, próximas faturas e cada cartão (limite, fatura aberta estimada, parcelas já compradas por mês das faturas seguintes e próxima fatura fechada).")]
     public async Task<string> Overview(CancellationToken cancellationToken) =>
         McpJson.Write(await _overview.GetAsync(cancellationToken).ConfigureAwait(false));
 
