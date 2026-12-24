@@ -69,7 +69,12 @@ internal static partial class CardBillCycles
         OpenCardBill detail = BuildOpenBill(cycle, current);
         var posted = current.Where(IsInstallment).ToList();
         decimal projected = 0m;
-        decimal later = posted.Sum(t => RemainingAfter(t, 0));
+        var later = new SortedDictionary<int, decimal>();
+        foreach (FinanceTransactionDocument t in posted)
+        {
+            AddRemaining(later, t, 0);
+        }
+
         bool incomplete = false;
         foreach (FinanceTransactionDocument prior in previous)
         {
@@ -101,9 +106,10 @@ internal static partial class CardBillCycles
             }
 
             projected += prior.Amount;
-            later += RemainingAfter(prior, 1);
+            AddRemaining(later, prior, 1);
         }
 
+        decimal laterTotal = later.Values.Sum();
         decimal itemized = detail.Total + projected;
         DateTimeOffset now = time.GetUtcNow();
         bool outdated = card.CardSourceAt is not { } source || source > now || now - source > TimeSpan.FromDays(2)
@@ -114,16 +120,20 @@ internal static partial class CardBillCycles
         bool useBalance = !outdated && !incomplete && card.Currency == "BRL"
             && card.CreditLimit is > 0 && card.AvailableCredit is >= 0
             && card.CreditLimit - card.AvailableCredit == card.Balance
-            && card.Balance >= later && card.Balance - later >= itemized && itemized >= 0
+            && card.Balance >= laterTotal && card.Balance - laterTotal >= itemized && itemized >= 0
             && bills.All(b => b.Status == FinanceBillStatus.Paid)
             && (last.Total <= 0 || paid == last.Total)
             && current.All(t => t.Card is not null);
-        decimal total = useBalance ? card.Balance - later : itemized;
+        decimal total = useBalance ? card.Balance - laterTotal : itemized;
         return detail with
         {
             Total = total,
-            Forecast = new BillForecast(detail.Total, projected, later, useBalance, total - itemized,
-                outdated || incomplete, card.CardSourceAt is { } at ? DayKey.Of(at, time) : null),
+            Forecast = new BillForecast(detail.Total, projected, laterTotal, useBalance, total - itemized,
+                outdated || incomplete, card.CardSourceAt is { } at ? DayKey.Of(at, time) : null)
+            {
+                LaterInstallmentsByMonth = later
+                    .Select(m => new InstallmentMonth(DayKey.ToText(cycle.Due.AddMonths(m.Key))[..7], m.Value)).ToList(),
+            },
         };
     }
 
@@ -131,8 +141,15 @@ internal static partial class CardBillCycles
         t.Direction == FinanceTransactionDirection.Out && t.Card is { InstallmentNumber: > 0, TotalInstallments: > 1 } plan
         && plan.InstallmentNumber <= plan.TotalInstallments;
 
-    private static decimal RemainingAfter(FinanceTransactionDocument t, int projected) =>
-        t.Amount * (t.Card!.TotalInstallments!.Value - t.Card.InstallmentNumber!.Value - projected);
+    // One installment per bill after the open one, keyed by how many months after it the bill is due.
+    private static void AddRemaining(SortedDictionary<int, decimal> later, FinanceTransactionDocument t, int projected)
+    {
+        int remaining = t.Card!.TotalInstallments!.Value - t.Card.InstallmentNumber!.Value - projected;
+        for (int month = 1; month <= remaining; month++)
+        {
+            later[month] = later.GetValueOrDefault(month) + t.Amount;
+        }
+    }
 
     private static bool IsPayment(FinanceTransactionDocument t, FinanceBillDocument last) =>
         FinanceCategories.IsCardPayment(t.Category)

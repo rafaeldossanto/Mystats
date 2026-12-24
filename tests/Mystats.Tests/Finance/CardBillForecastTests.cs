@@ -59,6 +59,8 @@ public sealed class CardBillForecastTests
         Assert.True(f.UsesBalance);
         Assert.Equal(175.75m, f.ProjectedInstallments);
         Assert.Equal(296.14m, f.LaterInstallments);
+        Assert.Equal([new("2029-02", 94.04m), new("2029-03", 94.04m), new("2029-04", 54.03m), new("2029-05", 54.03m)],
+            f.LaterInstallmentsByMonth);
         Assert.Equal(128.35m, f.Difference);
         Assert.Equal(350m, f.NetCharges);
     }
@@ -76,6 +78,8 @@ public sealed class CardBillForecastTests
         ]);
         Assert.Equal(0m, bill.Forecast!.ProjectedInstallments);
         Assert.Equal(244.08m, bill.Forecast.LaterInstallments);
+        Assert.Equal([new("2029-02", 61.02m), new("2029-03", 61.02m), new("2029-04", 61.02m), new("2029-05", 61.02m)],
+            bill.Forecast.LaterInstallmentsByMonth);
         Assert.Equal(61.02m, bill.Forecast.NetCharges);
         Assert.Equal(706.16m, bill.Total);
         Assert.Equal(1, bill.PurchaseCount);
@@ -90,6 +94,29 @@ public sealed class CardBillForecastTests
         Assert.Equal(100m, bill.Total);
         Assert.Equal(50m, bill.Forecast!.ProjectedInstallments);
         Assert.Equal(100m, bill.Forecast.LaterInstallments);
+    }
+
+    [Fact]
+    public void A_posted_and_a_projected_plan_share_the_months_and_the_last_installment_adds_none()
+    {
+        OpenCardBill bill = Estimate([
+            Charge("posted", 30m, 1, 3, "2028-12-10"),
+            Charge("projected", 20m, 1, 3, "2028-11-05", true),
+            Charge("last", 90m, 2, 3, "2028-10-05", true),
+        ], Card with { CardSourceAt = null });
+        Assert.Equal([new("2029-02", 50m), new("2029-03", 30m)], bill.Forecast!.LaterInstallmentsByMonth);
+        Assert.Equal(80m, bill.Forecast.LaterInstallments);
+        Assert.Empty(Estimate([Charge("sale", 25m)]).Forecast!.LaterInstallmentsByMonth);
+    }
+
+    [Fact]
+    public void A_bill_due_on_the_31st_names_every_following_month_once()
+    {
+        FinanceBillDocument last = Last with { DueDate = "2028-12-31", ClosingDate = "2028-12-21" };
+        OpenCardBill bill = Estimate([Charge("plan", 10m, 1, 4, "2028-12-22") with { Date = "2028-12-22" }],
+            bill: last, now: new DateTimeOffset(2028, 12, 23, 12, 0, 0, TimeSpan.Zero));
+        Assert.Equal("2029-01-31", bill.EstimatedDueDate);
+        Assert.Equal(["2029-02", "2029-03", "2029-04"], bill.Forecast!.LaterInstallmentsByMonth.Select(m => m.Month));
     }
 
     [Fact]
