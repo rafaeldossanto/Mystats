@@ -35,12 +35,13 @@ jobs:
           if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "The tag must look like v1.2.3 (got '$tag')." }
           "value=$($Matches[1])" >> $env:GITHUB_OUTPUT
 
-      # The app runs only installers signed with the owner's key, whose public half it carries (Docs/Release.md).
-      - name: Require the release signing key
+      # The app runs only installers signed with the owner's key, whose public half it carries (Docs/Release.md). Without
+      # the key the release still builds, but that app never looks for updates: each new version is installed by hand.
+      - name: Check the release signing key
         shell: pwsh
         run: |
           if (-not (Test-Path -LiteralPath installer/release-signing.pub)) {
-            throw 'installer/release-signing.pub is missing: create the release signing key first (Docs/Release.md).'
+            Write-Host '::warning::No installer/release-signing.pub: this version will never look for updates (Docs/Release.md).'
           }
 
       - name: Test

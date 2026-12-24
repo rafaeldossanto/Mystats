@@ -13,7 +13,11 @@ A atualização automática só instala o que você assinou. A chave privada fic
    ```
 
    Ele pede uma senha (12 caracteres ou mais), grava a chave privada cifrada em `%USERPROFILE%\.mystats-release\release-signing.key` (fora do repositório; `--key <arquivo>` escolhe outro lugar) e a chave pública em `installer/release-signing.pub`, e mostra a impressão digital da chave. Guarde uma cópia da chave privada e a senha num gerenciador de senhas: sem elas, os apps instalados não aceitam mais atualizações automáticas.
-2. Faça commit só de `installer/release-signing.pub`, num PR para a `dev`. Sem esse arquivo o workflow de release para, e um app compilado sem ele não procura atualizações.
+2. Faça commit só de `installer/release-signing.pub`, num PR para a `dev`. Sem esse arquivo o workflow de release só avisa, e um app compilado sem ele não procura atualizações.
+
+### Lançar sem a chave
+
+A chave é opcional. Sem ela, pule a assinatura (passo 4) e publique só o instalador e o `.sha256`. Essa versão funciona igual, mas nunca procura atualizações: cada versão nova é baixada e instalada à mão. Quando a chave existir, a primeira versão que a trouxer também precisa ser instalada à mão.
 
 ## Passo a passo
 
