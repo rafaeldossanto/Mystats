@@ -106,6 +106,26 @@ public sealed class RulesTests
         Assert.Empty(FinanceAnalysis.Recurring(once, 6, 2, "2026-03-20"));
     }
 
+    [Fact]
+    public void An_annual_charge_comes_back_a_year_later_and_the_months_before_it_do_not_count()
+    {
+        List<Charge> plan =
+        [
+            new("Assinatura Exemplo 09/25", "2025-09-08", 80m, "Digital services"),
+            new("Assinatura Exemplo 10/25", "2025-10-08", 85m, "Digital services"),
+            new("Assinatura Exemplo 11/25", "2025-11-14", 840m, "Digital services"),
+            new("Outra Exemplo", "2025-11-14", 40m, null),
+        ];
+
+        RecurringCharge found = Assert.Single(FinanceAnalysis.Annual(plan, new HashSet<string> { "assinatura exemplo" }, "2026-03-20"));
+
+        Assert.Equal(("annual", "2026-11-14", 1), (found.Cadence, found.NextExpectedDay, found.Charges));
+        Assert.Equal((840m, 70m), (found.LastAmount, found.MonthlyAverage));
+        Assert.True(found.LikelySubscription);
+        Assert.True(found.Active);
+        Assert.False(Assert.Single(FinanceAnalysis.Annual(plan, new HashSet<string> { "assinatura exemplo" }, "2027-02-01")).Active);
+    }
+
     [Theory]
     [InlineData(new[] { "23:30", "00:30" }, "00:00")]
     [InlineData(new[] { "22:00", "23:00" }, "22:30")]

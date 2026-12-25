@@ -9,6 +9,9 @@ public static class CollectionNames
     /// <summary>Pluggy transactions (description and merchant encrypted).</summary>
     public const string FinanceTransactions = "finance_transactions";
 
+    /// <summary>What the owner said about payees: the right category, a yearly charge (payee encrypted).</summary>
+    public const string FinancePayeeRules = "finance_payee_rules";
+
     /// <summary>Credit card bills.</summary>
     public const string FinanceBills = "finance_bills";
 

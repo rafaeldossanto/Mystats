@@ -7,6 +7,8 @@
 #   mystats logs <service>     follow one service's log (mongo, worker, mcp, caddy)
 #   mystats check              the MCP answers through HTTPS (401 without a token is the expected answer)
 #   mystats check-token        asks for an MCP token (not shown) and says whether the server accepts it
+#   mystats payee-rule ...     says something about a payee, which it asks for: "set --category <name>" gives the right
+#                               category, "set --annual" marks a yearly charge, "remove" forgets both
 #   mystats down               stop everything (the database stays on the data volume)
 set -euo pipefail
 
@@ -14,7 +16,7 @@ BASE=/opt/mystats
 SRC="$BASE/src"
 CONFIG="$BASE/config"
 ENV_FILE="$CONFIG/.env"
-USAGE_LINES='2,10p'
+USAGE_LINES='2,12p'
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Run with sudo." >&2
@@ -159,6 +161,11 @@ case "$command" in
       401) echo "Refused: the server does not take this token." >&2; exit 1 ;;
       *) echo "Unexpected HTTP $code from https://$host/mcp (see: mystats logs mcp)." >&2; exit 1 ;;
     esac
+    ;;
+  payee-rule)
+    # The name goes over the standard input: it is on no command line and is not printed.
+    IFS= read -rp "Payee, as the app or the MCP shows it: " payee
+    printf '%s\n' "$payee" | compose exec -T worker dotnet Mystats.Worker.dll payee-rule "$@"
     ;;
   down)
     compose down

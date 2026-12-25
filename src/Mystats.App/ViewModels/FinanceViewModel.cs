@@ -15,7 +15,7 @@ public sealed record BillRow(string Title, string DueText, string TotalText, str
 /// <summary>A top expense row.</summary>
 /// <param name="DateText">Day and month.</param>
 /// <param name="Description">The description (masked when values are hidden).</param>
-/// <param name="Category">The category, or <c>null</c>.</param>
+/// <param name="Category">The category, in Portuguese.</param>
 /// <param name="AmountText">The amount (masked when values are hidden).</param>
 public sealed record ExpenseRow(string DateText, string Description, string? Category, string AmountText);
 
@@ -41,12 +41,17 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
     private readonly IFinanceOverviewQuery _query;
 
     /// <summary>Creates the area.</summary>
-    public FinanceViewModel(IFinanceOverviewQuery query, AreaContext context)
+    public FinanceViewModel(IFinanceOverviewQuery query, PayeeRulesViewModel payeeRules, AreaContext context)
         : base(AppPage.Finance, "Finanças", [SourceIds.Finance], context)
     {
         _query = query;
+        PayeeRules = payeeRules;
+        payeeRules.Changed += (_, _) => _ = RefreshAsync();
         CardCaption = "Patrimônio";
     }
+
+    /// <summary>Where the owner corrects a category or marks a yearly charge.</summary>
+    public PayeeRulesViewModel PayeeRules { get; }
 
     /// <inheritdoc />
     public override string EmptyText => "Ainda não há dados de finanças. Configure a Pluggy em Configurações para começar.";
@@ -158,7 +163,7 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
 
         List<CategorySpending> categories = overview.SpendingByCategory.Take(MaxCategories).ToList();
         CategoryChart = new ChartModel(
-            categories.Select(c => c.Category ?? "Sem categoria").ToList(),
+            categories.Select(c => c.Label).ToList(),
             [
                 new ChartSeries("Mês atual", categories.Select(c => (double?)(double)c.Current).ToList(), Palette.Finance),
                 new ChartSeries("Mês anterior", categories.Select(c => (double?)(double)c.Previous).ToList(), Palette.At(6)),
@@ -178,7 +183,7 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
         TopExpenses = overview.TopExpenses.Select(e => new ExpenseRow(
             PtBr.ShortDay(e.Date),
             Display.Sensitive(string.IsNullOrWhiteSpace(e.Merchant) ? e.Description : e.Merchant),
-            e.Category,
+            e.CategoryLabel,
             Display.Money(e.Amount))).ToList();
 
         Investments = overview.Investments.Select(ToRow).ToList();

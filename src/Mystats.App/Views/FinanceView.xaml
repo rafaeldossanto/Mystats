@@ -219,6 +219,68 @@
             </ItemsControl>
           </StackPanel>
         </Border>
+
+        <Border Style="{StaticResource Card}" Margin="0,12,0,0" Visibility="{Binding Privacy.HideValues, Converter={StaticResource NotBoolVisible}}">
+          <StackPanel DataContext="{Binding PayeeRules}">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Command="{Binding ToggleCommand}" VerticalAlignment="Center">
+                <Button.Style>
+                  <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                    <Setter Property="Content" Value="Corrigir" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                        <Setter Property="Content" Value="Fechar" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Button.Style>
+              </Button>
+              <StackPanel>
+                <TextBlock Text="Corrigir gastos" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+                <TextBlock Text="Troque a categoria de um estabelecimento ou marque uma cobrança anual. O Mystats lembra nas próximas."
+                           Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,12,0" />
+              </StackPanel>
+            </DockPanel>
+            <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolVisible}}" Margin="0,14,0,0">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="3*" />
+                  <ColumnDefinition Width="2*" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,12,0">
+                  <TextBlock Text="Estabelecimento" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                  <ComboBox ItemsSource="{Binding Payees}" SelectedItem="{Binding SelectedPayee}" DisplayMemberPath="Text" AutomationProperties.Name="Estabelecimento" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                  <TextBlock Text="Categoria" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                  <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" DisplayMemberPath="Text" AutomationProperties.Name="Categoria" />
+                </StackPanel>
+                <CheckBox Grid.Column="2" Content="Cobrança anual" IsChecked="{Binding IsAnnual}" VerticalAlignment="Bottom" Margin="0,0,12,8" />
+                <Button Grid.Column="3" Content="Salvar" Style="{StaticResource AccentButton}" Command="{Binding SaveCommand}" VerticalAlignment="Bottom" />
+              </Grid>
+              <TextBlock Text="{Binding Message}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"
+                         Visibility="{Binding Message, Converter={StaticResource TextVisible}}" />
+              <ItemsControl x:Name="PayeeRuleList" ItemsSource="{Binding Rules}" Margin="0,12,0,0">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                      <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Remover" Style="{StaticResource LinkButton}" VerticalAlignment="Center"
+                                Command="{Binding DataContext.RemoveCommand, ElementName=PayeeRuleList}" CommandParameter="{Binding}" />
+                        <StackPanel>
+                          <TextBlock Text="{Binding Payee}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" Margin="0,2,8,0" />
+                        </StackPanel>
+                      </DockPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </StackPanel>
+        </Border>
       </StackPanel>
     </StackPanel>
   </ScrollViewer>

@@ -7,21 +7,24 @@ namespace Mystats.Data.Overview;
 
 /// <summary>
 /// <see cref="IActivityQuery"/> over <c>ai_daily</c> and the finance transactions. Spending follows <see cref="SpendingRules"/>,
-/// as in <see cref="FinanceOverviewQuery"/>. Only dates and amounts are read: no description is decrypted.
+/// with the owner's categories and pairs matched by <see cref="MoneyFlow"/>, as in <see cref="FinanceOverviewQuery"/>. Only
+/// dates and amounts leave it; text is decrypted only to find the payees the owner gave a category.
 /// </summary>
 public sealed class ActivityQuery : IActivityQuery
 {
     private readonly IAiDailyRepository _ai;
     private readonly IFinanceTransactionRepository _transactions;
     private readonly IFinanceAccountRepository _accounts;
+    private readonly PayeeCategories _payees;
     private readonly TimeProvider _time;
 
     /// <summary>Creates the query.</summary>
-    public ActivityQuery(IAiDailyRepository ai, IFinanceTransactionRepository transactions, IFinanceAccountRepository accounts, TimeProvider time)
+    public ActivityQuery(IAiDailyRepository ai, IFinanceTransactionRepository transactions, IFinanceAccountRepository accounts, PayeeCategories payees, TimeProvider time)
     {
         _ai = ai;
         _transactions = transactions;
         _accounts = accounts;
+        _payees = payees;
         _time = time;
     }
 
@@ -36,12 +39,12 @@ public sealed class ActivityQuery : IActivityQuery
         Dictionary<string, long> tokens = usage.GroupBy(u => u.Day, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Sum(u => u.TotalTokens), StringComparer.Ordinal);
 
-        Dictionary<string, FinanceAccountKind> kinds = (await _accounts.GetAllAsync(cancellationToken).ConfigureAwait(false))
-            .ToDictionary(a => a.ProviderId, a => a.Kind, StringComparer.Ordinal);
-        IReadOnlyList<FinanceTransactionDocument> transactions = await _transactions
-            .GetDocumentsAsync(from, today, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<FinanceTransactionDocument> transactions = await _payees.CorrectAsync(
+            await _transactions.GetDocumentsAsync(DayKey.AddDays(from, -MoneyFlow.EdgeDays), today, cancellationToken).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+        MoneyFlow flow = MoneyFlow.Of(transactions, await _accounts.GetAllAsync(cancellationToken).ConfigureAwait(false));
         Dictionary<string, decimal> spending = transactions
-            .Where(t => SpendingRules.CountsAsSpending(t, kinds.GetValueOrDefault(t.AccountId, FinanceAccountKind.Other)))
+            .Where(flow.IsSpending)
             .GroupBy(t => t.Date, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Sum(t => t.Amount), StringComparer.Ordinal);
 

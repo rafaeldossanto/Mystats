@@ -171,6 +171,43 @@ internal sealed class FakeQuery<T>(T value) : IFinanceOverviewQuery, IAiOverview
     Task<HealthOverview> IHealthOverviewQuery.GetAsync(CancellationToken cancellationToken) => Get<HealthOverview>();
 }
 
+/// <summary>The rules about payees, in memory.</summary>
+internal sealed class FakePayeeRuleEditor : IPayeeRuleEditor
+{
+    public List<PayeeRule> Rules { get; } = [];
+
+    public IReadOnlyList<PayeeOption> Payees { get; set; } = [];
+
+    public Exception? Failure { get; set; }
+
+    public int Reads { get; private set; }
+
+    public Task<PayeeRuleBook> GetAsync(CancellationToken cancellationToken = default)
+    {
+        Reads++;
+        return Failure is null ? Task.FromResult(new PayeeRuleBook([.. Rules], Payees)) : Task.FromException<PayeeRuleBook>(Failure);
+    }
+
+    public Task SaveAsync(PayeeRule rule, CancellationToken cancellationToken = default)
+    {
+        if (Failure is not null)
+        {
+            return Task.FromException(Failure);
+        }
+
+        Rules.RemoveAll(r => r.Key == rule.Key);
+        if (rule.Category is not null || rule.Annual)
+        {
+            Rules.Add(rule);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> RemoveAsync(string payee, CancellationToken cancellationToken = default) =>
+        Failure is null ? Task.FromResult(Rules.RemoveAll(r => r.Key == Core.Overview.Payees.Key(payee)) > 0) : Task.FromException<bool>(Failure);
+}
+
 /// <summary>The sales of the sites: none until a test gives some.</summary>
 internal sealed class FakeSales(params SiteSales[] sites) : ISalesOverviewQuery
 {

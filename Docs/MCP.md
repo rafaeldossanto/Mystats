@@ -34,7 +34,7 @@ Todas são marcadas como somente leitura, não destrutivas, idempotentes e sem m
 
 ### Finanças
 
-"Gasto" é a regra do app: compras no cartão e débitos em conta, sem pagamento de fatura e sem transferência entre contas próprias.
+"Gasto" é a regra do app: compras no cartão e débitos em conta, sem pagamento de fatura, sem transferência entre contas próprias e sem aplicação em investimento. As categorias já vêm com as correções do dono ("O que o dono corrige", em `Docs/Finanças - coletor da Pluggy.md`).
 
 | Ferramenta | O que devolve |
 |---|---|
@@ -43,7 +43,7 @@ Todas são marcadas como somente leitura, não destrutivas, idempotentes e sem m
 | `finance_transactions` | Transações de um período, com busca por texto (sem diferenciar maiúsculas e acentos) e filtros de conta, categoria, direção, valor e só gastos; os totais somam tudo o que casou (`from`, `to`, `month`, `account_id`, `query`, `category`, `direction`, `min_amount`, `max_amount`, `spending_only`, `limit`) |
 | `finance_spending` | Gastos agrupados por categoria, estabelecimento, conta, mês, semana, dia da semana ou dia, com a parte de cada grupo e a comparação com o período anterior (`group_by`, `compare`, mais os filtros) |
 | `finance_cashflow` | Por mês: entradas, gastos, sobra, taxa de poupança e patrimônio no fim do mês (`months` até 24, `to_month`) |
-| `finance_recurring` | Quem cobra todo mês ou toda semana: cadência, valores, próxima cobrança, se parece assinatura e se está ativo (`months`, `min_months`) |
+| `finance_recurring` | Quem cobra todo mês ou toda semana, e o que o dono marcou como anual: cadência, valores, próxima cobrança, se parece assinatura e se está ativo (`months`, `min_months`) |
 | `finance_bills` | Faturas fechadas do cartão, com o nome do cartão (`limit`) |
 | `finance_investments` | Investimentos, com a parte de cada um no total, o código do ativo, a quantidade de cotas, o preço, o preço médio de compra e o valor aplicado (quando a corretora informa) |
 | `finance_investment_transactions` | Compras, vendas, rendimentos e demais movimentações dos investimentos, com quantidade, preço unitário, valor e taxas (`from`, `to`, `month`, `investment_id`, `query`, `type`, `limit`) |

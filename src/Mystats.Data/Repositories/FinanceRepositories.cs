@@ -100,6 +100,12 @@ public interface IFinanceTransactionRepository
 
     /// <summary>Decrypts a stored transaction.</summary>
     FinanceTransactionData Decrypt(FinanceTransactionDocument document);
+
+    /// <summary>
+    /// Who a stored transaction went to: the merchant, else the description. <c>null</c> when it does not decrypt, so that one bad
+    /// value never stops a whole read.
+    /// </summary>
+    string? ReadPayee(FinanceTransactionDocument document);
 }
 
 /// <inheritdoc cref="IFinanceTransactionRepository" />
@@ -199,6 +205,23 @@ public sealed class FinanceTransactionRepository : RepositoryBase<FinanceTransac
         Category = document.Category,
         Status = document.Status,
     };
+
+    /// <inheritdoc />
+    public string? ReadPayee(FinanceTransactionDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        try
+        {
+            string? merchant = string.IsNullOrEmpty(document.MerchantCipher) ? null : _protector.Unprotect(document.MerchantCipher, MerchantContext);
+            return !string.IsNullOrWhiteSpace(merchant) ? merchant
+                : string.IsNullOrEmpty(document.DescriptionCipher) ? null
+                : _protector.Unprotect(document.DescriptionCipher, DescriptionContext);
+        }
+        catch (FieldProtectionException)
+        {
+            return null;
+        }
+    }
 
     private FinanceTransactionDocument Encrypt(FinanceTransactionData data) => new()
     {

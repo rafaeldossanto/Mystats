@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Mystats.Core.Collection;
 using Mystats.Core.Config;
+using Mystats.Core.Overview;
 using Mystats.Core.Security;
 using Mystats.Data;
+using Mystats.Data.Documents;
 using Mystats.Data.Repositories;
 using Mystats.Worker.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
@@ -130,6 +132,49 @@ public sealed class WorkerHostTests(MongoFixture mongo) : IDisposable
         long leases = await Db().GetCollection<BsonDocument>(CollectionNames.CollectorLeases).CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty, cancellationToken: Ct);
         Assert.Equal(0, leases);
     }
+
+    [Fact]
+    public async Task Writes_what_the_owner_says_about_a_payee_without_printing_it()
+    {
+        string dataKey = await CreateAppDatabaseAsync();
+        FakeEnvironment environment = Environment(WriteSettings(), dataKey);
+        using IHost host = WorkerApp.CreateBuilder([], environment).Build();
+        await host.Services.GetRequiredService<DatabaseInitializer>().InitializeExistingAsync(Ct);
+        await host.Services.GetRequiredService<IFinanceTransactionRepository>().UpsertAsync(
+        [
+            new FinanceTransactionData
+            {
+                ProviderId = "tx-1", AccountId = "acc", Date = DayKey.Today(TimeProvider.System), Amount = 99m,
+                Direction = FinanceTransactionDirection.Out, Description = "PROVEDOR EXEMPLO 10/03", Category = "Online bet",
+            },
+        ], Ct);
+        var output = new StringWriter();
+        Task<int> Run(string payee, params string[] options) => PayeeRuleCommand.RunAsync(options, new StringReader(payee + "\n"), output, environment, Ct);
+
+        Assert.Equal(1, await Run("Provedor Errado", "set", "--annual"));
+        Assert.Equal(0, await Run("provedor exemplo", "set", "--category", "internet"));
+        Assert.Equal(0, await Run("provedor exemplo", "set", "--annual"));
+        PayeeRule rule = Assert.Single(await host.Services.GetRequiredService<IPayeeRuleRepository>().GetAllAsync(Ct));
+        Assert.Equal(("Internet", true), (rule.Category, rule.Annual));
+
+        Assert.Equal(0, await Run("provedor exemplo", "remove"));
+        Assert.Equal(1, await Run("provedor exemplo", "remove"));
+        Assert.DoesNotContain("provedor", output.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("remove")]
+    [InlineData("set", "--annual")]
+    [InlineData("set", "--category", "Mercado", "--annual")]
+    public void The_payee_rule_options_are_understood(params string[] options) => Assert.NotNull(PayeeRuleCommand.Parse(options));
+
+    [Theory]
+    [InlineData]
+    [InlineData("set")]
+    [InlineData("remove", "--annual")]
+    [InlineData("set", "--category")]
+    [InlineData("set", "--category", "Nada disso")]
+    public void A_wrong_payee_rule_option_is_refused(params string[] options) => Assert.Null(PayeeRuleCommand.Parse(options));
 
     [Fact]
     public void The_settings_path_is_required()

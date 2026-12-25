@@ -11,7 +11,7 @@ public class AgendaViewModelTests
         public Rig(FinanceOverview? finance = null, AiOverview? ai = null, SitesOverview? sites = null)
         {
             H = new Harness();
-            Finance = new FinanceViewModel(new FakeQuery<FinanceOverview>(finance ?? Samples.Finance()), H.Context);
+            Finance = new FinanceViewModel(new FakeQuery<FinanceOverview>(finance ?? Samples.Finance()), new PayeeRulesViewModel(new FakePayeeRuleEditor()), H.Context);
             Ai = new AiViewModel(new FakeQuery<AiOverview>(ai ?? Samples.Ai()), H.Context);
             Sites = new SitesViewModel(new FakeQuery<SitesOverview>(sites ?? Samples.Sites()), new FakeSales(), H.Context);
             Agenda = new AgendaViewModel(Finance, Ai, Sites, H.Display, H.Time);

@@ -48,6 +48,8 @@ public class DependencyInjectionTests
     [InlineData(typeof(ISitesDailyRepository))]
     [InlineData(typeof(ISitesCheckRepository))]
     [InlineData(typeof(IHealthDailyRepository))]
+    [InlineData(typeof(IPayeeRuleRepository))]
+    [InlineData(typeof(IPayeeRuleEditor))]
     [InlineData(typeof(IFinanceOverviewQuery))]
     [InlineData(typeof(IAiOverviewQuery))]
     [InlineData(typeof(ISitesOverviewQuery))]

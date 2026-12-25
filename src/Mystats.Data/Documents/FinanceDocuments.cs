@@ -117,6 +117,28 @@ public sealed record FinanceTransactionDocument
     public FinanceTransactionStatus Status { get; init; }
 }
 
+/// <summary>
+/// What the owner said about a payee (<c>finance_payee_rules</c>). Unique key: <see cref="RuleId"/>, which is random; the payee
+/// is encrypted, and repositories take and return <see cref="Mystats.Core.Overview.PayeeRule"/>.
+/// </summary>
+public sealed record FinancePayeeRuleDocument
+{
+    /// <summary>A random id.</summary>
+    public string RuleId { get; init; } = "";
+
+    /// <summary>The payee, encrypted (<c>v1:...</c>).</summary>
+    public string PayeeCipher { get; init; } = "";
+
+    /// <summary>The category to use, by the provider's name, or <c>null</c> to keep the provider's.</summary>
+    public string? Category { get; init; }
+
+    /// <summary>Whether the payee charges once a year.</summary>
+    public bool Annual { get; init; }
+
+    /// <summary>When the rule was written (UTC).</summary>
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
 /// <summary>Whether a card bill still needs payment.</summary>
 public enum FinanceBillStatus
 {

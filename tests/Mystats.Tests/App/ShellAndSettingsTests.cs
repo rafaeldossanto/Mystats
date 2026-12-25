@@ -22,7 +22,7 @@ public class ShellViewModelTests
             Clipboard = new FakeClipboard();
             Finance = new FakeQuery<FinanceOverview>(Samples.Finance());
             Ai = new FakeQuery<AiOverview>(Samples.Ai());
-            var finance = new FinanceViewModel(Finance, H.Context);
+            var finance = new FinanceViewModel(Finance, new PayeeRulesViewModel(new FakePayeeRuleEditor()), H.Context);
             var ai = new AiViewModel(Ai, H.Context);
             var sites = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), new FakeSales(), H.Context);
             var health = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), H.Context);

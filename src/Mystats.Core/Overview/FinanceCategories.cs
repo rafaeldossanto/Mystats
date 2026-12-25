@@ -1,9 +1,9 @@
 namespace Mystats.Core.Overview;
 
 /// <summary>
-/// Pluggy's transaction categories (English) and what they are called on screen (Portuguese), plus the two categories the
-/// spending rules care about. The table is the Wallet app's (<c>categories.dart</c>): a dictionary of the provider's taxonomy,
-/// not screen copy. An unknown category is shown as it came.
+/// Pluggy's transaction categories (English) and what they are called on screen (Portuguese), plus the categories the
+/// spending rules care about. The table started as the Wallet app's (<c>categories.dart</c>): a dictionary of the provider's
+/// taxonomy, not screen copy. An unknown category is shown as it came.
 /// </summary>
 public static class FinanceCategories
 {
@@ -13,6 +13,12 @@ public static class FinanceCategories
     private const string CardPayment = "credit card payment";
     private const string OwnTransfer = "same person transfer";
     private const string WalletUncategorized = "UNCATEGORIZED";
+
+    // Where money goes when it is put aside. What the investments pay (dividends, interest) is income and is not here.
+    private static readonly HashSet<string> Investments = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "investments", "automatic investment", "fixed income", "mutual funds", "variable income", "margin", "pension",
+    };
 
     private static readonly Dictionary<string, string> Labels = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -26,9 +32,19 @@ public static class FinanceCategories
         ["loans"] = "Empréstimos",
         ["financing"] = "Financiamentos",
         ["investments"] = "Investimentos",
+        ["automatic investment"] = "Aplicação automática",
+        ["fixed income"] = "Renda fixa",
+        ["mutual funds"] = "Fundos",
+        ["variable income"] = "Renda variável",
+        ["margin"] = "Margem",
+        ["pension"] = "Previdência",
+        ["proceeds interests and dividends"] = "Rendimentos e dividendos",
         ["interest"] = "Rendimentos",
+        ["interests charged"] = "Juros",
         ["transfers"] = "Transferências",
         ["transfer - pix"] = "Pix",
+        ["transfer - ted"] = "TED",
+        ["transfer - bank slip"] = "Boleto e Pix cobrança",
         [OwnTransfer] = "Entre minhas contas",
         [CardPayment] = "Pagamento de cartão",
         ["legal obligations"] = "Obrigações legais",
@@ -56,6 +72,7 @@ public static class FinanceCategories
         ["electronics"] = "Eletrônicos",
         ["pet supplies and vet"] = "Pets",
         ["clothing"] = "Roupas",
+        ["sports goods"] = "Artigos esportivos",
         ["kids and toys"] = "Infantil",
         ["bookstore"] = "Livraria",
         ["office supplies"] = "Papelaria",
@@ -142,4 +159,39 @@ public static class FinanceCategories
     /// <summary>A transfer between the owner's own accounts (<c>Same person transfer</c>): money that did not leave the owner.</summary>
     public static bool IsOwnTransfer(string? category) =>
         string.Equals(category?.Trim(), OwnTransfer, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Money put in an investment or taken out of it (<c>Investments</c> and its kinds): still the owner's. Dividends and
+    /// interest are not here, they are income.
+    /// </summary>
+    public static bool IsInvestment(string? category) => category is not null && Investments.Contains(category.Trim());
+
+    /// <summary>Any kind of transfer (<c>Transfers</c>, <c>Transfer - PIX</c>…): the provider does not say who is on the other side.</summary>
+    public static bool IsTransfer(string? category) =>
+        category?.Trim().StartsWith("transfer", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// The provider's name of a category given by that name or by its Portuguese label (case, accents ignored), or <c>null</c>
+    /// when the table does not know it.
+    /// </summary>
+    public static string? Find(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        string folded = Payees.Fold(text);
+        string? name = Labels.Keys.FirstOrDefault(k => k == folded)
+            ?? Labels.Where(l => Payees.Fold(l.Value) == folded).Select(l => l.Key).FirstOrDefault();
+        return name switch
+        {
+            null => null,
+            "tv" => "TV",
+            "transfer - pix" => "Transfer - PIX",
+            "transfer - ted" => "Transfer - TED",
+            "transfer - bank slip" => "Transfer - Bank Slip",
+            _ => char.ToUpperInvariant(name[0]) + name[1..],
+        };
+    }
 }

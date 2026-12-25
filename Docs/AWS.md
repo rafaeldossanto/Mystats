@@ -269,6 +269,18 @@ sudo mystats update <commit>
 
 Ele aceita só o SHA completo (40 caracteres): baixa o repositório, passa exatamente para aquele commit, atualiza os usuários do Mongo, recompila as imagens e reinicia o que mudou. O banco não é tocado. As imagens base só mudam quando um commit muda o digest delas, como nos PRs do Dependabot.
 
+## Corrigir uma categoria ou marcar uma cobrança anual
+
+No app é em Finanças, "Corrigir gastos". Enquanto o app não usa o banco do servidor, faça na instância; o comando pergunta o estabelecimento, como o MCP o mostra:
+
+```bash
+sudo mystats payee-rule set --category Internet
+sudo mystats payee-rule set --annual
+sudo mystats payee-rule remove
+```
+
+A categoria é o nome em português do app ou o da Pluggy. Uma marcação não apaga a outra do mesmo estabelecimento; `remove` apaga as duas. O nome não aparece na tela de resposta nem em log, e um estabelecimento sem gasto recente é recusado.
+
 ## Trocar uma senha ou o token do MCP
 
 - **Senha de um serviço** (worker, MCP ou app): gere outra, troque no `.env` e rode `sudo mystats up`. Ele atualiza o usuário no Mongo e recria os contêineres com a senha nova. A do app, troque também no PC.

@@ -33,7 +33,7 @@ public class ActivityViewModelTests
     {
         var h = new Harness();
         var query = new FakeActivityQuery(Sample(DayKey.Today(h.Time)));
-        var finance = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), h.Context);
+        var finance = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), new PayeeRulesViewModel(new FakePayeeRuleEditor()), h.Context);
         var ai = new AiViewModel(new FakeQuery<AiOverview>(Samples.Ai()), h.Context);
         return (h, query, ai, new ActivityViewModel(query, h.Display, ai, finance));
     }
@@ -133,7 +133,7 @@ public class ActivityViewModelTests
         IReadOnlyList<string> days = DayKey.Range(from, today);
         var query = new FakeActivityQuery(new ActivityOverview(
             from, today, days.Select(d => new DailyPoint<long>(d, 0)).ToList(), days.Select(d => new DailyPoint<decimal>(d, 0m)).ToList()));
-        var finance = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), h.Context);
+        var finance = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), new PayeeRulesViewModel(new FakePayeeRuleEditor()), h.Context);
         var ai = new AiViewModel(new FakeQuery<AiOverview>(Samples.Ai()), h.Context);
         var activity = new ActivityViewModel(query, h.Display, ai, finance);
 
