@@ -64,6 +64,7 @@ public static class MystatsHost
         services.AddSingleton<TrayAlertSink>();
         services.AddSingleton<IAlertSink>(sp => sp.GetRequiredService<TrayAlertSink>());
         services.AddSingleton<AreaContext>();
+        services.AddSingleton<PayeeRulesViewModel>();
         services.AddSingleton<FinanceViewModel>();
         services.AddSingleton<AiViewModel>();
         services.AddSingleton<SitesViewModel>();

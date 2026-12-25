@@ -1,4 +1,5 @@
 using Mystats.Core.Collection;
+using Mystats.Core.Overview;
 
 namespace Mystats.Mcp.Tools;
 
@@ -12,7 +13,7 @@ public sealed record Charge(string Label, string Day, decimal Amount, string? Ca
 /// <summary>A payee charged again and again.</summary>
 /// <param name="Label">The most common way it was written.</param>
 /// <param name="Category">The most common category.</param>
-/// <param name="Cadence"><c>weekly</c>, <c>monthly</c> or <c>irregular</c>, from the median gap between charges.</param>
+/// <param name="Cadence"><c>weekly</c>, <c>monthly</c> or <c>irregular</c>, from the median gap between charges; <c>annual</c> when the owner said so.</param>
 /// <param name="MonthsSeen">Distinct calendar months with a charge.</param>
 /// <param name="Charges">How many charges.</param>
 /// <param name="Total">Their sum.</param>
@@ -22,10 +23,10 @@ public sealed record Charge(string Label, string Day, decimal Amount, string? Ca
 /// <param name="LastAmount">The newest one's amount.</param>
 /// <param name="FirstDay">The oldest one's day.</param>
 /// <param name="LastDay">The newest one's day.</param>
-/// <param name="NextExpectedDay">For a weekly or monthly cadence, a week or a month after the last charge.</param>
-/// <param name="MonthlyAverage">The total spread over the months of the window.</param>
+/// <param name="NextExpectedDay">For a weekly, monthly or annual cadence, a week, a month or a year after the last charge.</param>
+/// <param name="MonthlyAverage">The total spread over the months of the window; for an annual one, a twelfth of the last charge.</param>
 /// <param name="AmountStable">Whether the amounts stay within 10% of their median.</param>
-/// <param name="LikelySubscription">Monthly, stable, about once a month: what a subscription or a fixed bill looks like.</param>
+/// <param name="LikelySubscription">Monthly, stable, about once a month: what a subscription or a fixed bill looks like. Always true for an annual one.</param>
 /// <param name="Active">Whether the last charge is recent enough for the cadence (it did not stop).</param>
 public sealed record RecurringCharge(
     string Label,
@@ -53,31 +54,7 @@ public static class FinanceAnalysis
     /// The key two charges share when they went to the same payee: the label folded (case and accents ignored) without digits
     /// or punctuation, so "NETFLIX.COM 12/03" and "Netflix.com 14/04" are one payee.
     /// </summary>
-    public static string PayeeKey(string label)
-    {
-        string folded = ToolInput.Fold(label);
-        var builder = new System.Text.StringBuilder(folded.Length);
-        bool space = false;
-        foreach (char c in folded)
-        {
-            if (char.IsLetter(c))
-            {
-                if (space && builder.Length > 0)
-                {
-                    builder.Append(' ');
-                }
-
-                builder.Append(c);
-                space = false;
-            }
-            else
-            {
-                space = true;
-            }
-        }
-
-        return builder.ToString();
-    }
+    public static string PayeeKey(string label) => Payees.Key(label);
 
     /// <summary>
     /// The payees charged in at least <paramref name="minMonths"/> distinct months of the window, largest monthly average first.
@@ -158,7 +135,59 @@ public static class FinanceAnalysis
                 active));
         }
 
-        return result
+        return Order(result);
+    }
+
+    /// <summary>How far back an annual charge is looked for, in days: a year and a month, so a late renewal still shows the last one.</summary>
+    public const int AnnualDays = 395;
+
+    /// <summary>
+    /// The payees the owner said charge once a year. A payee also seen with small charges (the months before the yearly plan, or
+    /// something bought on the side) is read by its large ones: those of at least half its largest.
+    /// </summary>
+    /// <param name="charges">The spending of the last <see cref="AnnualDays"/> days.</param>
+    /// <param name="annual">The keys of the annual payees (<see cref="PayeeKey"/>).</param>
+    /// <param name="today">The local day.</param>
+    public static IReadOnlyList<RecurringCharge> Annual(IEnumerable<Charge> charges, IReadOnlySet<string> annual, string today)
+    {
+        ArgumentNullException.ThrowIfNull(charges);
+        ArgumentNullException.ThrowIfNull(annual);
+        var result = new List<RecurringCharge>();
+        foreach (IGrouping<string, Charge> payee in charges.Where(c => c.Amount > 0).GroupBy(c => PayeeKey(c.Label), StringComparer.Ordinal).Where(g => annual.Contains(g.Key)))
+        {
+            decimal largest = payee.Max(c => c.Amount);
+            List<Charge> list = payee.Where(c => c.Amount * 2 >= largest).OrderBy(c => c.Day, StringComparer.Ordinal).ToList();
+            Charge last = list[^1];
+            string next = DayKey.ToText(DayKey.Parse(last.Day).AddYears(1));
+            decimal total = list.Sum(c => c.Amount);
+            result.Add(new RecurringCharge(
+                last.Label.Trim(),
+                last.Category,
+                "annual",
+                list.Select(c => ToolInput.MonthKey(c.Day)).Distinct(StringComparer.Ordinal).Count(),
+                list.Count,
+                total,
+                Math.Round(total / list.Count, 2),
+                list.Min(c => c.Amount),
+                largest,
+                last.Amount,
+                list[0].Day,
+                last.Day,
+                next,
+                Math.Round(last.Amount / 12, 2),
+                list.All(c => Math.Abs(c.Amount - last.Amount) <= last.Amount * 0.1m),
+                true,
+                string.CompareOrdinal(DayKey.AddDays(next, AnnualDays - 365), today) >= 0));
+        }
+
+        return Order(result);
+    }
+
+    /// <summary>What is active and looks like a subscription first, then the largest monthly average.</summary>
+    public static IReadOnlyList<RecurringCharge> Order(IEnumerable<RecurringCharge> charges)
+    {
+        ArgumentNullException.ThrowIfNull(charges);
+        return charges
             .OrderByDescending(r => r.LikelySubscription && r.Active)
             .ThenByDescending(r => r.MonthlyAverage)
             .ThenBy(r => r.Label, StringComparer.Ordinal)

@@ -41,7 +41,7 @@ public static class McpApp
         "Use apenas as ferramentas disponíveis em tools/list para este cliente. Para perguntas gerais, se disponível, comece por mystats_overview; para saber se os dados estão em dia, mystats_status; avisos em mystats_alerts e o que vem em mystats_agenda. " +
         "Para somar ou comparar, prefira as ferramentas que agregam (finance_spending, finance_cashflow, finance_recurring, ai_usage_summary, health_summary, health_sleep, strava_totals) " +
         "a puxar listas e somar. Dias no formato yyyy-MM-dd, no fuso local; instantes em UTC; sem datas, os últimos 30 dias; várias ferramentas aceitam month (yyyy-MM). " +
-        "Valores em dinheiro na moeda da conta (normalmente BRL), positivos, com a direção in ou out. Gasto é a regra do app: sem pagamento de fatura e sem transferência entre contas próprias. " +
+        "Valores em dinheiro na moeda da conta (normalmente BRL), positivos, com a direção in ou out. Gasto é a regra do app: sem pagamento de fatura, sem transferência entre contas próprias e sem aplicação em investimento. " +
         "Listas com truncated: true foram cortadas: estreite as datas ou use filtros. O recurso mystats://guia explica cada área, as unidades e as regras.";
 
     /// <summary>Builds the app.</summary>

@@ -53,6 +53,23 @@ public class FinanceCategoriesTests
         Assert.Equal(expected, FinanceCategories.IsCardPayment(category));
 
     [Theory]
+    [InlineData("Internet", "Internet")]
+    [InlineData("eating out", "Eating out")]
+    [InlineData("  Táxi e APPS ", "Taxi and ride-hailing")]
+    [InlineData("mercado", "Groceries")]
+    [InlineData("Pix", "Transfer - PIX")]
+    [InlineData("tv", "TV")]
+    [InlineData("Nada disso", null)]
+    [InlineData(" ", null)]
+    [InlineData(null, null)]
+    public void Finds_a_category_by_its_name_or_its_portuguese_label(string? text, string? expected) =>
+        Assert.Equal(expected, FinanceCategories.Find(text));
+
+    [Fact]
+    public void Every_known_category_is_found_by_its_own_name() =>
+        Assert.All(FinanceCategories.KnownLabels, l => Assert.Equal(l.Key, FinanceCategories.Find(l.Key), ignoreCase: true));
+
+    [Theory]
     [InlineData("Same person transfer", true)]
     [InlineData("SAME PERSON TRANSFER", true)]
     [InlineData("Transfer - PIX", false)]
@@ -92,6 +109,11 @@ public class SpendingRulesTests
     [InlineData(FinanceAccountKind.Checking, "Transfers", true)]
     // On the card the category alone does not hide an outflow (the Wallet only filters bank accounts).
     [InlineData(FinanceAccountKind.CreditCard, "Credit card payment", true)]
+    // Money put aside is still the owner's; a card cannot invest, so there it is a purchase with a wrong category.
+    [InlineData(FinanceAccountKind.Checking, "Investments", false)]
+    [InlineData(FinanceAccountKind.Checking, "Automatic investment", false)]
+    [InlineData(FinanceAccountKind.Savings, "Fixed income", false)]
+    [InlineData(FinanceAccountKind.CreditCard, "Investments", true)]
     public void Money_out_counts_unless_it_is_a_bill_payment_or_an_own_transfer(FinanceAccountKind kind, string? category, bool expected) =>
         Assert.Equal(expected, SpendingRules.CountsAsSpending(Tx(FinanceTransactionDirection.Out, category), kind));
 

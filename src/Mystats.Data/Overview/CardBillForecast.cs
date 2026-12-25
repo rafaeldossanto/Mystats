@@ -12,29 +12,85 @@ internal static partial class CardBillCycles
         OpenCycle cycle, FinanceAccountDocument card, IReadOnlyList<FinanceBillDocument> bills,
         IEnumerable<FinanceTransactionDocument> transactions, TimeProvider time)
     {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        List<FinanceTransactionDocument> rows = transactions
+            .Where(t => t.AccountId == card.ProviderId && (t.ProviderId.Length == 0 || seen.Add(t.ProviderId))).ToList();
+        FinanceBillDocument last = LastClosed(bills)!;
+        string closing = DayKey.ToText(ClosingOf(last));
+        bool OnClosingDay(FinanceTransactionDocument t) => t.Date == closing && MayMissTheClosing(t, last);
+        OpenCardBill without = Estimate(cycle, card, bills, rows, _ => false, time);
+        return !rows.Any(OnClosingDay) || ClosedWithItsLastDay(cycle, card, bills, rows, without)
+            ? without
+            : Estimate(cycle, card, bills, rows, OnClosingDay, time);
+    }
+
+    // A purchase made on the closing day only reaches the bank after the bill was closed, so it goes to the next bill, unless
+    // the bank linked it to that one. An installment after the first was not bought that day: it is the closed bill's.
+    private static bool MayMissTheClosing(FinanceTransactionDocument t, FinanceBillDocument last) =>
+        string.IsNullOrEmpty(t.Card?.BillId) && !IsPayment(t, last) && t.Card?.PaymentHint != true
+        && !(IsInstallment(t) && t.Card!.InstallmentNumber > 1);
+
+    // Whether the figures say that the closed bill did take the purchases of its closing day: they are needed to reach its
+    // total, or the card owes nothing besides that bill and the open cycle without them.
+    private static bool ClosedWithItsLastDay(
+        OpenCycle cycle, FinanceAccountDocument card, IReadOnlyList<FinanceBillDocument> bills,
+        IReadOnlyList<FinanceTransactionDocument> rows, OpenCardBill without)
+    {
+        FinanceBillDocument last = LastClosed(bills)!;
+        string from = DayKey.ToText(PreviousStart(bills));
+        string closing = DayKey.ToText(cycle.Start.AddDays(-1));
+        decimal billed = rows
+            .Where(t => string.IsNullOrEmpty(t.Card?.BillId)
+                ? string.CompareOrdinal(t.Date, from) >= 0 && string.CompareOrdinal(t.Date, closing) <= 0
+                : t.Card!.BillId == last.ProviderId)
+            .Where(t => !IsPayment(t, last) && t.Card?.PaymentHint != true)
+            .Sum(Signed);
+        if (billed == last.Total)
+        {
+            return true;
+        }
+
+        decimal owedBesides = card.Balance - (last.Status == FinanceBillStatus.Paid ? 0m : last.Total);
+        BillForecast forecast = without.Forecast!;
+        return owedBesides == forecast.NetCharges
+            || owedBesides == forecast.NetCharges + forecast.ProjectedInstallments + forecast.LaterInstallments;
+    }
+
+    private static FinanceBillDocument? LastClosed(IEnumerable<FinanceBillDocument> bills) => bills
+        .Where(b => b.Status != FinanceBillStatus.Open)
+        .OrderByDescending(b => b.DueDate, StringComparer.Ordinal)
+        .FirstOrDefault();
+
+    // The first day of the cycle of the last closed bill.
+    private static DateOnly PreviousStart(IEnumerable<FinanceBillDocument> bills)
+    {
+        var closed = bills.Where(b => b.Status != FinanceBillStatus.Open)
+            .OrderByDescending(b => b.DueDate, StringComparer.Ordinal).ToList();
+        return (closed.Count > 1 ? ClosingOf(closed[1]) : ClosingOf(closed[0]).AddMonths(-1)).AddDays(1);
+    }
+
+    private static OpenCardBill Estimate(
+        OpenCycle cycle, FinanceAccountDocument card, IReadOnlyList<FinanceBillDocument> bills,
+        IReadOnlyList<FinanceTransactionDocument> transactions, Func<FinanceTransactionDocument, bool> missedTheClosing, TimeProvider time)
+    {
         DateOnly today = DayKey.Parse(DayKey.Today(time));
         string through = DayKey.ToText(today < cycle.Closing ? today : cycle.Closing);
         string start = DayKey.ToText(cycle.Start);
-        var closed = bills.Where(b => b.Status != FinanceBillStatus.Open)
-            .OrderByDescending(b => b.DueDate, StringComparer.Ordinal).ToList();
-        FinanceBillDocument last = closed[0];
-        var closedIds = closed.Select(b => b.ProviderId).ToHashSet(StringComparer.Ordinal);
-        string previousStart = DayKey.ToText((closed.Count > 1
-            ? ClosingOf(closed[1]) : ClosingOf(last).AddMonths(-1)).AddDays(1));
+        FinanceBillDocument last = LastClosed(bills)!;
+        var closedIds = bills.Where(b => b.Status != FinanceBillStatus.Open).Select(b => b.ProviderId).ToHashSet(StringComparer.Ordinal);
+        string previousStart = DayKey.ToText(PreviousStart(bills));
 
         var previous = new List<FinanceTransactionDocument>();
         var current = new List<FinanceTransactionDocument>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         decimal paid = 0m;
         foreach (FinanceTransactionDocument t in transactions)
         {
-            if (t.AccountId != card.ProviderId || string.CompareOrdinal(t.Date, through) > 0
-                || (t.ProviderId.Length > 0 && !seen.Add(t.ProviderId)))
+            if (string.CompareOrdinal(t.Date, through) > 0)
             {
                 continue;
             }
 
-            bool inCycle = string.CompareOrdinal(t.Date, start) >= 0;
+            bool inCycle = string.CompareOrdinal(t.Date, start) >= 0 || missedTheClosing(t);
             string? link = t.Card?.BillId;
             if (string.IsNullOrEmpty(link)
                 ? !inCycle && string.CompareOrdinal(t.Date, previousStart) >= 0
@@ -66,7 +122,7 @@ internal static partial class CardBillCycles
             current.Add(t);
         }
 
-        OpenCardBill detail = BuildOpenBill(cycle, current);
+        OpenCardBill detail = Total(cycle, current);
         var posted = current.Where(IsInstallment).ToList();
         decimal projected = 0m;
         var later = new SortedDictionary<int, decimal>();

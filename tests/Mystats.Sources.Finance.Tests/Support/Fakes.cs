@@ -133,6 +133,8 @@ internal sealed class FakeAccountRepository : IFinanceAccountRepository
 
 internal sealed class FakeTransactionRepository : IFinanceTransactionRepository
 {
+    public string? ReadPayee(FinanceTransactionDocument document) => throw new NotSupportedException();
+
     public Dictionary<string, FinanceTransactionData> Stored { get; } = new(StringComparer.Ordinal);
 
     public Task<int> UpsertAsync(IReadOnlyCollection<FinanceTransactionData> transactions, CancellationToken cancellationToken = default)

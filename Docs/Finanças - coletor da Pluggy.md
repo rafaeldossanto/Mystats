@@ -62,8 +62,16 @@ Só as contas lidas são tocadas, e só dentro da janela; o que é mais antigo o
 
 "Gasto" (mês, categorias e maiores despesas do `FinanceOverview`) soma só as saídas (`Out`) e **não conta**:
 
-- **transferência entre contas próprias**: categoria `Same person transfer`, nas duas pernas (a que sai de uma conta e a que entra na outra). Isto **não está no Wallet**, que não tem essa exclusão; foi pedido para o Mystats. A detecção é só pela categoria: duas pernas sem a categoria não são casadas por valor e data;
-- **pagamento de fatura** (categoria `Credit card payment`) saindo de conta corrente ou poupança. O gasto do cartão já entra pelas compras; contar o pagamento dobraria o valor.
+- **transferência entre contas próprias**: categoria `Same person transfer`, nas duas pernas (a que sai de uma conta e a que entra na outra). Isto **não está no Wallet**, que não tem essa exclusão; foi pedido para o Mystats;
+- **pagamento de fatura** (categoria `Credit card payment`) saindo de conta corrente ou poupança. O gasto do cartão já entra pelas compras; contar o pagamento dobraria o valor;
+- **aplicação em investimento** (`Investments` e os tipos dela, como `Automatic investment` e `Fixed income`) saindo de uma conta que não é cartão: o dinheiro continua sendo do dono. O resgate, na volta, não é entrada; dividendos e rendimentos são.
+
+A Pluggy muitas vezes dá a uma das pernas uma categoria que não diz o que ela é. Por isso o `MoneyFlow` (`Mystats.Data/Overview`) procura a outra perna, pelo **mesmo valor**, entre todas as contas ligadas:
+
+- saída de uma conta com um crédito de pagamento num cartão (pela categoria ou pelo texto, `Card.PaymentHint`) até 3 dias antes ou depois: é pagamento de fatura, seja qual for a categoria da saída;
+- saída de uma conta com uma entrada em outra: é transferência própria quando uma das pernas vem como `Same person transfer` (até 1 dia de diferença) ou quando as duas são transferências do mesmo dia.
+
+Cada lançamento casa uma vez só. Um estorno no cartão não é pagamento e não esconde gasto.
 
 Compras no cartão contam. Um **estorno no cartão não abate** o gasto do mês nem da categoria, como no Wallet, que só soma saídas. O estorno abate apenas a fatura aberta (abaixo). Transações sem categoria ficam numa entrada só, "Sem categoria".
 
@@ -72,6 +80,7 @@ Compras no cartão contam. Um **estorno no cartão não abate** o gasto do mês 
 A Pluggy só entrega faturas fechadas, então a fatura em andamento é estimada a partir da última fatura **não aberta** do cartão (status diferente de `Open`, pago ou não):
 
 - o ciclo começa no dia seguinte ao fechamento dessa fatura; o fechamento estimado e o vencimento estimado são o fechamento e o vencimento dela mais um mês (dia limitado ao fim do mês, 31/01 vira 28/02);
+- **compra no dia do fechamento**: em geral ela chega ao banco depois que a fatura fechou, então entra na fatura **aberta**. Fica na fechada quando a Pluggy a liga a ela (`billId`) ou quando as contas mostram isso: os lançamentos do ciclo com ela somam exatamente o total da fechada, ou o saldo do cartão, tirada a fechada, bate com a aberta sem ela. Parcela a partir da segunda não foi comprada naquele dia e fica na fechada. Transação pendente não prova nada: os bancos deixam pendente o que já foi faturado;
 - sem data de fechamento, usa-se o vencimento menos 7 dias; fechamento em fim de semana é mantido como veio;
 - o total é a soma das compras do cartão com data entre o início do ciclo e hoje, **menos** estornos (pagamentos da fatura anterior ficam de fora), **mais as parcelas previstas**: para cada compra parcelada da última fatura fechada que ainda não terminou, a parcela seguinte entra pelo valor da anterior enquanto não for lançada (`CardBillCycles.Forecast`, em `CardBillForecast.cs`). A parcela lançada no ciclo substitui a prevista (mesma data de compra e mesmo plano), nunca as duas;
 - de cada lançamento do cartão guarda-se o `creditCardMetadata` da Pluggy: `billId`, data da compra, número e total de parcelas (`CardTransactionInfo`, sem número de cartão). Sem esses campos, "PARCELA 3/10" ou "PARC 03/10" na descrição dá o número da parcela. Lançamento com `billId` de uma fatura fechada fica nela; sem `billId`, vale a data;
@@ -82,6 +91,16 @@ A Pluggy só entrega faturas fechadas, então a fatura em andamento é estimada 
 - cartão sem nenhuma fatura fechada não tem fatura aberta nem próxima;
 - a próxima fatura é a de vencimento mais próximo com status `Closed` ou `Overdue`;
 - o limite disponível e o limite total vêm da conta do cartão (a Pluggy pode não informar).
+
+## O que o dono corrige
+
+A Pluggy erra a categoria de alguns estabelecimentos e não tem como saber que uma cobrança só volta no ano que vem. O dono diz isso uma vez por estabelecimento, e o Mystats lembra:
+
+- a marcação fica em `finance_payee_rules`: o estabelecimento cifrado (`finance_payee_rules.payee`), a categoria certa (opcional) e se a cobrança é anual. O estabelecimento é o nome do lojista ou, sem ele, a descrição, comparados sem maiúsculas, acentos, números e pontuação (`Payees.Key`);
+- a categoria é trocada **na leitura** (`PayeeCategories`), para os gastos passados e os próximos, no app e no MCP. O que a Pluggy mandou continua gravado, e remover a marcação volta ao que era. Uma categoria como "Entre minhas contas" ou "Investimentos" também tira o lançamento do gasto;
+- cobrança anual: `finance_recurring` mostra a cadência `annual`, a próxima cobrança um ano depois da última e um doze avos por mês;
+- **no app**: Finanças, "Corrigir gastos". O cartão some enquanto os valores estão ocultos;
+- **no servidor**, enquanto o app não usa o banco de lá: `sudo mystats payee-rule` (`Docs/AWS.md`). O MCP continua só de leitura.
 
 ## Contrato `FinanceOverview` (T06)
 
@@ -94,4 +113,5 @@ O `DemoDataGenerator` agora gera categorias com os nomes em inglês da Pluggy, t
 ## Limitações conhecidas
 
 - Fatura vencida é gravada como `Paid` (a Pluggy não informa pagamento); o saldo do cartão é a dívida real.
-- A transferência entre contas próprias só é reconhecida pela categoria da Pluggy.
+- Um Pix para uma conta própria que não está ligada à Pluggy só é reconhecido pela categoria (da Pluggy ou corrigida pelo dono).
+- Um pagamento de fatura sem a categoria certa conta como gasto até o crédito aparecer no cartão, o que pode levar uma coleta.

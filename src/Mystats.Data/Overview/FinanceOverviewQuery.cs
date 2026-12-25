@@ -6,10 +6,10 @@ using Mystats.Data.Repositories;
 namespace Mystats.Data.Overview;
 
 /// <summary>
-/// <see cref="IFinanceOverviewQuery"/> over the finance collections. Spending follows <see cref="SpendingRules"/>: card purchases
-/// and bank debits, without card bill payments and transfers between the owner's own accounts, pending ones included. The month
-/// comparison is day 1 to today against day 1 to the same day of the previous month (clamped to its last day). Categories are
-/// returned as Pluggy sent them and labelled by <see cref="CategorySpending.Label"/>. Cards carry their open bill
+/// <see cref="IFinanceOverviewQuery"/> over the finance collections. Spending follows <see cref="MoneyFlow"/>: card purchases
+/// and bank debits, without card bill payments, transfers between the owner's own accounts and money put in investments, pending
+/// ones included. The month comparison is day 1 to today against day 1 to the same day of the previous month (clamped to its last
+/// day). Categories are the owner's (<see cref="PayeeCategories"/>) or as Pluggy sent them, labelled by <see cref="CategorySpending.Label"/>. Cards carry their open bill
 /// (<see cref="CardBillCycles"/>), next closed bill and limit.
 /// </summary>
 public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
@@ -25,6 +25,7 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
     private readonly IFinanceAccountRepository _accounts;
     private readonly IFinanceInvestmentRepository _investments;
     private readonly IFinanceInvestmentTransactionRepository _investmentTransactions;
+    private readonly PayeeCategories _payees;
     private readonly ISyncRunStore _runs;
     private readonly TimeProvider _time;
 
@@ -36,6 +37,7 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
         IFinanceAccountRepository accounts,
         IFinanceInvestmentRepository investments,
         IFinanceInvestmentTransactionRepository investmentTransactions,
+        PayeeCategories payees,
         ISyncRunStore runs,
         TimeProvider time)
     {
@@ -45,6 +47,7 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
         _accounts = accounts;
         _investments = investments;
         _investmentTransactions = investmentTransactions;
+        _payees = payees;
         _runs = runs;
         _time = time;
     }
@@ -78,16 +81,18 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
             }
         }
 
-        DateOnly readFrom = cycles.Count == 0 ? previousStart : new[] { previousStart, cycles.Values.Min(c => c.Start.AddMonths(-2)) }.Min();
-        IReadOnlyList<FinanceTransactionDocument> documents = await _transactions
-            .GetDocumentsAsync(DayKey.ToText(readFrom), today, cancellationToken).ConfigureAwait(false);
+        DateOnly spendingFrom = previousStart.AddDays(-MoneyFlow.EdgeDays);
+        DateOnly readFrom = cycles.Count == 0 ? spendingFrom : new[] { spendingFrom, cycles.Values.Min(c => c.Start.AddMonths(-2)) }.Min();
+        IReadOnlyList<FinanceTransactionDocument> documents = await _payees.CorrectAsync(
+            await _transactions.GetDocumentsAsync(DayKey.ToText(readFrom), today, cancellationToken).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
 
         string monthStartText = DayKey.ToText(monthStart);
         string previousStartText = DayKey.ToText(previousStart);
         string previousEndText = DayKey.ToText(previousEnd);
+        MoneyFlow flow = MoneyFlow.Of(documents, accountList);
         List<FinanceTransactionDocument> spending = documents
-            .Where(t => string.CompareOrdinal(t.Date, previousStartText) >= 0
-                && SpendingRules.CountsAsSpending(t, accounts.TryGetValue(t.AccountId, out FinanceAccountDocument? account) ? account.Kind : FinanceAccountKind.Other))
+            .Where(t => string.CompareOrdinal(t.Date, previousStartText) >= 0 && flow.IsSpending(t))
             .ToList();
         var current = spending.Where(t => string.CompareOrdinal(t.Date, monthStartText) >= 0).ToList();
         var previous = spending.Where(t => string.CompareOrdinal(t.Date, previousEndText) <= 0).ToList();

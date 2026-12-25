@@ -27,6 +27,7 @@ public static class MystatsDataServiceCollectionExtensions
 
         services.TryAddSingleton<IFinanceAccountRepository, FinanceAccountRepository>();
         services.TryAddSingleton<IFinanceTransactionRepository, FinanceTransactionRepository>();
+        services.TryAddSingleton<IPayeeRuleRepository, PayeeRuleRepository>();
         services.TryAddSingleton<IFinanceBillRepository, FinanceBillRepository>();
         services.TryAddSingleton<IFinanceInvestmentRepository, FinanceInvestmentRepository>();
         services.TryAddSingleton<IFinanceInvestmentTransactionRepository, FinanceInvestmentTransactionRepository>();
@@ -50,6 +51,8 @@ public static class MystatsDataServiceCollectionExtensions
         services.TryAddSingleton<MetaRepository>();
         services.TryAddSingleton<IDataKeyMarkStore>(sp => sp.GetRequiredService<MetaRepository>());
 
+        services.TryAddSingleton<PayeeCategories>();
+        services.TryAddSingleton<IPayeeRuleEditor>(sp => sp.GetRequiredService<PayeeCategories>());
         services.TryAddSingleton<IFinanceOverviewQuery, FinanceOverviewQuery>();
         services.TryAddSingleton<IAiOverviewQuery, AiOverviewQuery>();
         services.TryAddSingleton<ISitesOverviewQuery, SitesOverviewQuery>();

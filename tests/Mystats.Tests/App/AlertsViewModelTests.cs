@@ -14,7 +14,7 @@ public class AlertsViewModelTests
         public Rig(MystatsSettings? settings = null)
         {
             H = new Harness(settings);
-            Finance = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), H.Context);
+            Finance = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), new PayeeRulesViewModel(new FakePayeeRuleEditor()), H.Context);
             Ai = new AiViewModel(new FakeQuery<AiOverview>(Samples.Ai()), H.Context);
             Sites = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), new FakeSales(), H.Context);
             Health = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), H.Context);

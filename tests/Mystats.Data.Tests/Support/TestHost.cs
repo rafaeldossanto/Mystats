@@ -73,7 +73,10 @@ internal sealed class TestHost : IAsyncDisposable
         StravaAthlete = new StravaAthleteRepository(Database, DataKey);
         HealthPoints = new HealthPointRepository(Database, DataKey);
         Seeder = new DemoDataSeeder(Settings, Initializer, Time, Accounts, Transactions, Bills, Investments, InvestmentTransactions, FinanceDaily, AiDaily, AiStatus, SitesDaily, SiteChecks, SiteSales, HealthDaily, SyncRuns, StravaActivities, StravaAthlete);
-        FinanceQuery = new FinanceOverviewQuery(FinanceDaily, Transactions, Bills, Accounts, Investments, InvestmentTransactions, SyncRuns, Time);
+        PayeeRules = new PayeeRuleRepository(Database, DataKey, Time);
+        Payees = new PayeeCategories(PayeeRules, Transactions, Accounts, Time);
+        FinanceQuery = new FinanceOverviewQuery(FinanceDaily, Transactions, Bills, Accounts, Investments, InvestmentTransactions, Payees, SyncRuns, Time);
+        ActivityQuery = new ActivityQuery(AiDaily, Transactions, Accounts, Payees, Time);
         AiQuery = new AiOverviewQuery(AiDaily, AiStatus, SyncRuns, Time);
         SitesQuery = new SitesOverviewQuery(SitesDaily, SiteChecks, SyncRuns, Settings, Time);
         SalesQuery = new SalesOverviewQuery(SiteSales, Settings, Time);
@@ -99,6 +102,12 @@ internal sealed class TestHost : IAsyncDisposable
     public FinanceAccountRepository Accounts { get; }
 
     public FinanceTransactionRepository Transactions { get; }
+
+    public PayeeRuleRepository PayeeRules { get; }
+
+    public PayeeCategories Payees { get; }
+
+    public ActivityQuery ActivityQuery { get; }
 
     public FinanceBillRepository Bills { get; }
 

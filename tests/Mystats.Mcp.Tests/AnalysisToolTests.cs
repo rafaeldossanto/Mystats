@@ -1,4 +1,7 @@
 using System.Text.Json;
+using Mystats.Core.Overview;
+using Mystats.Data.Documents;
+using Mystats.Data.Repositories;
 using Mystats.Mcp.Tests.Support;
 
 namespace Mystats.Mcp.Tests;
@@ -264,6 +267,36 @@ public sealed class AnalysisToolTests(MongoFixture mongo)
 
             (bool isError, _) = await McpHost.CallRawAsync(client, "finance_recurring", new { months = 3, min_months = 5 });
             Assert.True(isError);
+        }
+    }
+
+    [Fact]
+    public async Task What_the_owner_said_about_a_payee_reaches_the_analyses()
+    {
+        (McpHost host, HttpClient client) = await StartAsync();
+        await using (host)
+        {
+            CancellationToken ct = TestContext.Current.CancellationToken;
+            await host.Repo<IFinanceTransactionRepository>().UpsertAsync(
+            [
+                new FinanceTransactionData
+                {
+                    ProviderId = "tx-annual", AccountId = "acc-2", Date = "2025-05-02", Amount = 1200m, Direction = FinanceTransactionDirection.Out,
+                    Description = "PLANO ANUAL EXEMPLO", Category = "Digital services", Status = FinanceTransactionStatus.Posted,
+                },
+            ], ct);
+            await host.Repo<IPayeeRuleRepository>().SaveAsync(new PayeeRule("Plano Anual Exemplo", null, true), ct);
+            await host.Repo<IPayeeRuleRepository>().SaveAsync(new PayeeRule("Mercado Exemplo", "Eating out", false), ct);
+
+            JsonElement recurring = await McpHost.CallAsync(client, "finance_recurring");
+            JsonElement plan = Items(recurring).Single(r => r.GetProperty("cadence").GetString() == "annual");
+            Assert.Equal("2026-05-02", plan.GetProperty("next_expected_day").GetString());
+            Assert.Equal(100m, plan.GetProperty("monthly_average").GetDecimal());
+            Assert.Equal(2, recurring.GetProperty("count").GetInt32());
+            Assert.Equal(100m + Seed.StreamingPrice, recurring.GetProperty("subscriptions_monthly_total").GetDecimal());
+
+            JsonElement corrected = await McpHost.CallAsync(client, "finance_transactions", new { month = "2026-03", category = "Eating out" });
+            Assert.Equal("Restaurantes", Items(corrected).Single().GetProperty("category_label").GetString());
         }
     }
 

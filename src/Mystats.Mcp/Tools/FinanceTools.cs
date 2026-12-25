@@ -13,7 +13,8 @@ namespace Mystats.Mcp.Tools;
 /// <summary>
 /// Finance (Pluggy): accounts, transactions, card bills, investments and daily balances, plus the analyses an assistant asks
 /// for most (spending by category or payee, money in and out per month, recurring charges). "Spending" is always the app's
-/// (<see cref="SpendingRules"/>): card purchases and bank debits, without bill payments and transfers between own accounts.
+/// (<see cref="MoneyFlow"/>): card purchases and bank debits, without bill payments, transfers between own accounts and money put
+/// in investments, with the categories the owner corrected (<see cref="PayeeCategories"/>).
 /// </summary>
 [McpServerToolType]
 public sealed class FinanceTools
@@ -22,7 +23,7 @@ public sealed class FinanceTools
     public const int ScanLimit = 50_000;
 
     private const string SpendingNote =
-        "Gasto = compras no cartão e débitos em conta, sem pagamento de fatura e sem transferência entre contas próprias, como no app. ";
+        "Gasto = compras no cartão e débitos em conta, sem pagamento de fatura, sem transferência entre contas próprias e sem aplicação em investimento, como no app. ";
 
     private readonly IFinanceOverviewQuery _overview;
     private readonly IFinanceAccountRepository _accounts;
@@ -32,6 +33,8 @@ public sealed class FinanceTools
     private readonly IFinanceDailyRepository _daily;
     private readonly ArchiveReader _archive;
     private readonly FieldReader _fields;
+    private readonly PayeeCategories _payees;
+    private readonly IPayeeRuleRepository _rules;
     private readonly TimeProvider _time;
 
     /// <summary>Creates the tools.</summary>
@@ -44,6 +47,8 @@ public sealed class FinanceTools
         IFinanceDailyRepository daily,
         ArchiveReader archive,
         FieldReader fields,
+        PayeeCategories payees,
+        IPayeeRuleRepository rules,
         TimeProvider time)
     {
         _overview = overview;
@@ -54,6 +59,8 @@ public sealed class FinanceTools
         _daily = daily;
         _archive = archive;
         _fields = fields;
+        _payees = payees;
+        _rules = rules;
         _time = time;
     }
 
@@ -81,7 +88,7 @@ public sealed class FinanceTools
     /// <summary>Transactions in a date range, optionally searched and filtered.</summary>
     [McpServerTool(Name = "finance_transactions", Title = "Transações", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description(
-        "Transações da mais recente para a mais antiga, com descrição, estabelecimento, categoria (da Pluggy e em português), valor positivo, direção (in = entrada, out = saída), " +
+        "Transações da mais recente para a mais antiga, com descrição, estabelecimento, categoria (da Pluggy, ou a que o dono corrigiu, e em português), valor positivo, direção (in = entrada, out = saída), " +
         "conta e se conta como gasto. Busca por texto na descrição e no estabelecimento (sem diferenciar maiúsculas e acentos) e filtra por categoria, direção, conta e valor. " +
         "Os totais (matched, total_in, total_out, total_spending) somam tudo o que casou no período, mesmo além do limit.")]
     public async Task<string> Transactions(
@@ -202,7 +209,7 @@ public sealed class FinanceTools
     [McpServerTool(Name = "finance_cashflow", Title = "Entradas e gastos por mês", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description(
         SpendingNote +
-        "Por mês: entradas (dinheiro que entrou nas contas, sem cartões e sem transferência entre contas próprias), gastos, sobra (entradas menos gastos), " +
+        "Por mês: entradas (dinheiro que entrou nas contas, sem cartões, sem transferência entre contas próprias e sem resgate de investimento), gastos, sobra (entradas menos gastos), " +
         "taxa de poupança e o patrimônio no fim do mês (última fotografia diária). Traz também totais e médias dos meses.")]
     public async Task<string> Cashflow(
         [Description("Quantos meses, contando o último, de 1 a 24. Padrão: 6.")] int? months = null,
@@ -255,7 +262,8 @@ public sealed class FinanceTools
     [Description(
         SpendingNote +
         "Encontra quem cobra todo mês (ou toda semana): assinaturas, contas fixas e hábitos. Para cada um: cadência, meses em que apareceu, valor médio, mínimo, máximo e último, " +
-        "a próxima cobrança esperada, a média por mês, se o valor é estável, se parece assinatura e se ainda está ativo. É uma estimativa pelos nomes das transações.")]
+        "a próxima cobrança esperada, a média por mês, se o valor é estável, se parece assinatura e se ainda está ativo. É uma estimativa pelos nomes das transações. " +
+        "Quem o dono marcou como cobrança anual vem com cadência annual, a próxima cobrança um ano depois da última e a média por mês de um doze avos.")]
     public async Task<string> Recurring(
         [Description("Quantos meses olhar para trás, contando o atual, de 3 a 13. Padrão: 6.")] int? months = null,
         [Description("Em quantos meses diferentes precisa aparecer, de 2 a 13. Padrão: 3.")] int? min_months = null,
@@ -275,14 +283,21 @@ public sealed class FinanceTools
         DateOnly first = new DateOnly(today.Year, today.Month, 1).AddMonths(-(window - 1));
         var period = new DayPeriod(DayKey.ToText(first), todayKey, null);
 
-        Ledger ledger = await LoadAsync(period, null, cancellationToken).ConfigureAwait(false);
+        // An annual charge is older than the window most of the year.
+        HashSet<string> annual = (await _rules.GetAllAsync(cancellationToken).ConfigureAwait(false))
+            .Where(r => r.Annual).Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
+        string annualFrom = DayKey.AddDays(todayKey, -FinanceAnalysis.AnnualDays);
+        bool longer = annual.Count > 0 && string.CompareOrdinal(annualFrom, period.From) < 0;
+        Ledger ledger = await LoadAsync(longer ? period with { From = annualFrom } : period, null, cancellationToken).ConfigureAwait(false);
         List<Charge> charges = ledger.Rows
             .Where(r => r.IsSpending)
             .Select(r => new Charge(r.Payee ?? "", r.Doc.Date, r.Doc.Amount, r.Doc.Category))
             .ToList();
-        IReadOnlyList<RecurringCharge> found = FinanceAnalysis.Recurring(charges, window, needed, todayKey);
+        IReadOnlyList<RecurringCharge> found = FinanceAnalysis.Order(FinanceAnalysis
+            .Recurring(charges.Where(c => period.Contains(c.Day) && !annual.Contains(FinanceAnalysis.PayeeKey(c.Label))), window, needed, todayKey)
+            .Concat(FinanceAnalysis.Annual(charges, annual, todayKey)));
         List<RecurringResult> items = found.Take(max).Select(r => new RecurringResult(r, FinanceCategories.Label(r.Category))).ToList();
-        decimal subscriptions = found.Where(r => r.LikelySubscription && r.Active).Sum(r => r.AverageAmount);
+        decimal subscriptions = found.Where(r => r.LikelySubscription && r.Active).Sum(r => r.Cadence == "annual" ? r.MonthlyAverage : r.AverageAmount);
         return McpJson.WriteFitted(items, found.Count > max || ledger.Truncated, (fitted, cut) =>
             new RecurringListResult(period.From, period.To, subscriptions, fitted.Count, cut, fitted));
     }
@@ -401,9 +416,18 @@ public sealed class FinanceTools
     private async Task<Ledger> LoadAsync(DayPeriod period, string? accountId, CancellationToken cancellationToken)
     {
         Dictionary<string, FinanceAccountDocument> accounts = await AccountsAsync(cancellationToken).ConfigureAwait(false);
+        // Every account and a few days around the period, whatever was asked for: a bill payment or an own transfer is told by its other side.
         Page<FinanceTransactionDocument> page = await _archive
-            .TransactionsAsync(period.From, period.To, accountId, ScanLimit, cancellationToken).ConfigureAwait(false);
-        return new Ledger(page.Items.Select(t => new Row(t, accounts.GetValueOrDefault(t.AccountId), _fields)).ToList(), page.Truncated);
+            .TransactionsAsync(DayKey.AddDays(period.From, -MoneyFlow.EdgeDays), DayKey.AddDays(period.To, MoneyFlow.EdgeDays), null, ScanLimit, cancellationToken)
+            .ConfigureAwait(false);
+        IReadOnlyList<FinanceTransactionDocument> transactions = await _payees.CorrectAsync(page.Items, cancellationToken).ConfigureAwait(false);
+        MoneyFlow flow = MoneyFlow.Of(transactions, accounts.Values);
+        return new Ledger(
+            transactions
+                .Where(t => period.Contains(t.Date) && (accountId is null || t.AccountId == accountId))
+                .Select(t => new Row(t, accounts.GetValueOrDefault(t.AccountId), flow, _fields))
+                .ToList(),
+            page.Truncated);
     }
 
     private static string GroupKey(Row row, string grouping) => grouping switch
@@ -446,16 +470,13 @@ public sealed class FinanceTools
         private string? _description;
         private string? _merchant;
 
-        public Row(FinanceTransactionDocument doc, FinanceAccountDocument? account, FieldReader fields)
+        public Row(FinanceTransactionDocument doc, FinanceAccountDocument? account, MoneyFlow flow, FieldReader fields)
         {
             Doc = doc;
             Account = account;
             _fields = fields;
-            IsSpending = SpendingRules.CountsAsSpending(doc, account?.Kind ?? FinanceAccountKind.Other);
-            IsIncome = doc.Direction == FinanceTransactionDirection.In
-                && account?.Kind != FinanceAccountKind.CreditCard
-                && !FinanceCategories.IsOwnTransfer(doc.Category)
-                && !FinanceCategories.IsCardPayment(doc.Category);
+            IsSpending = flow.IsSpending(doc);
+            IsIncome = flow.IsIncome(doc);
         }
 
         public FinanceTransactionDocument Doc { get; }

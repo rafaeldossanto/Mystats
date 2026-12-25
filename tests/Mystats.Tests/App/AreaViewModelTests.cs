@@ -72,7 +72,7 @@ public class AreaViewModelTests
     public async Task Finance_projects_money_and_the_card()
     {
         var h = new Harness();
-        var vm = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), h.Context);
+        var vm = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), new PayeeRulesViewModel(new FakePayeeRuleEditor()), h.Context);
 
         await vm.RefreshAsync();
 
@@ -103,7 +103,7 @@ public class AreaViewModelTests
     public async Task Hide_values_masks_money_and_restores_it()
     {
         var h = new Harness();
-        var vm = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), h.Context);
+        var vm = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), new PayeeRulesViewModel(new FakePayeeRuleEditor()), h.Context);
         await vm.RefreshAsync();
 
         await h.Display.SetAsync(true);
@@ -124,7 +124,7 @@ public class AreaViewModelTests
     public async Task Empty_finance_shows_the_empty_state()
     {
         var h = new Harness();
-        var vm = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.EmptyFinance()), h.Context);
+        var vm = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.EmptyFinance()), new PayeeRulesViewModel(new FakePayeeRuleEditor()), h.Context);
         Assert.False(vm.ShowEmpty);
 
         await vm.RefreshAsync();

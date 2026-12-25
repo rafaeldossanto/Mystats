@@ -119,6 +119,65 @@ public sealed class CardBillForecastTests
         Assert.Equal(["2029-02", "2029-03", "2029-04"], bill.Forecast!.LaterInstallmentsByMonth.Select(m => m.Month));
     }
 
+    // The bill closed on 2028-11-28 with 450.
+    private static FinanceTransactionDocument OnClosingDay(decimal amount, int? number = null, int? count = null, string? billId = null) =>
+        Charge("closing-day", amount, number, count) with { Date = "2028-11-28", Card = new CardTransactionInfo(billId, null, number, count, false) };
+
+    [Theory]
+    [InlineData(FinanceBillStatus.Closed, 457.25)]
+    [InlineData(FinanceBillStatus.Paid, 7.25)]
+    [InlineData(FinanceBillStatus.Paid, 777)]
+    public void A_purchase_on_the_closing_day_goes_to_the_open_bill(FinanceBillStatus status, double balance)
+    {
+        OpenCardBill bill = Estimate(
+            [OnClosingDay(7.25m), Charge("earlier", 400m, previous: true)],
+            Card with { Balance = (decimal)balance, AvailableCredit = null }, Last with { Status = status });
+        Assert.Equal(7.25m, bill.Total);
+        Assert.Equal(1, bill.PurchaseCount);
+        Assert.Equal("2028-11-29", bill.CycleStart);
+    }
+
+    [Fact]
+    public void A_purchase_on_the_closing_day_stays_in_the_closed_bill_when_the_bank_or_the_figures_say_so()
+    {
+        FinanceAccountDocument unclear = Card with { Balance = 777m, AvailableCredit = null };
+        FinanceTransactionDocument earlier = Charge("earlier", 400m, previous: true);
+        FinanceTransactionDocument sale = Charge("sale", 20m);
+        FinanceBillDocument unpaid = Last with { Status = FinanceBillStatus.Closed };
+
+        // Linked to it, needed to reach its total, or nothing else is owed.
+        Assert.Equal(20m, Estimate([OnClosingDay(7.25m, billId: "closed"), earlier, sale], unclear).Total);
+        Assert.Equal(20m, Estimate([OnClosingDay(50m), earlier, sale], unclear).Total);
+        Assert.Equal(20m, Estimate([OnClosingDay(7.25m), earlier, sale], unclear with { Balance = 470m }, unpaid).Total);
+        Assert.Equal(20m, Estimate([OnClosingDay(7.25m), earlier, sale], unclear with { Balance = 20m }).Total);
+    }
+
+    [Fact]
+    public void A_plan_bought_on_the_closing_day_starts_in_the_open_bill_and_an_older_one_does_not_move()
+    {
+        FinanceAccountDocument unclear = Card with { Balance = 777m, AvailableCredit = null };
+
+        OpenCardBill bought = Estimate([OnClosingDay(30m, 1, 3)], unclear);
+        Assert.Equal(30m, bought.Total);
+        Assert.Equal(0m, bought.Forecast!.ProjectedInstallments);
+        Assert.Equal([new("2029-02", 30m), new("2029-03", 30m)], bought.Forecast.LaterInstallmentsByMonth);
+
+        OpenCardBill running = Estimate([OnClosingDay(30m, 2, 3)], unclear);
+        Assert.Equal(30m, running.Total);
+        Assert.Equal(30m, running.Forecast!.ProjectedInstallments);
+        Assert.Empty(running.Forecast.LaterInstallmentsByMonth);
+    }
+
+    [Fact]
+    public void A_payment_on_the_closing_day_is_never_a_refund_of_the_open_bill()
+    {
+        FinanceTransactionDocument paid = OnClosingDay(200m) with
+        {
+            Direction = FinanceTransactionDirection.In, Card = new CardTransactionInfo(null, null, null, null, true),
+        };
+        Assert.Equal(20m, Estimate([paid, Charge("sale", 20m)], Card with { Balance = 777m, AvailableCredit = null }).Total);
+    }
+
     [Fact]
     public void A_matching_refund_is_not_a_payment_and_a_partial_payment_requires_evidence()
     {

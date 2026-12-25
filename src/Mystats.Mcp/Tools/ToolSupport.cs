@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Mystats.Core.Collection;
+using Mystats.Core.Overview;
 using Mystats.Core.Security;
 using ModelContextProtocol;
 using MongoDB.Bson;
@@ -282,35 +283,7 @@ public static class ToolInput
     }
 
     /// <summary>Text folded for search: lower case, without accents, spaces collapsed.</summary>
-    public static string Fold(string text)
-    {
-        string decomposed = text.Normalize(NormalizationForm.FormD);
-        var builder = new StringBuilder(decomposed.Length);
-        bool space = false;
-        foreach (char c in decomposed)
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark)
-            {
-                continue;
-            }
-
-            if (char.IsWhiteSpace(c))
-            {
-                space = builder.Length > 0;
-                continue;
-            }
-
-            if (space)
-            {
-                builder.Append(' ');
-                space = false;
-            }
-
-            builder.Append(char.ToLowerInvariant(c));
-        }
-
-        return builder.ToString();
-    }
+    public static string Fold(string text) => Payees.Fold(text);
 
     /// <summary>Validates an identifier-like argument (site id, provider, data type).</summary>
     public static string? Identifier(string? value, string name)
