@@ -381,13 +381,14 @@
     </Style.Triggers>
   </Style>
 
-  <!-- The side menu. The page or site that is open is a white pill with dark text; the rest stays quiet. -->
+  <!-- The side menu. The page or site that is open has a light surface and a brighter text, with room to its neighbors; the rest
+       stays quiet. -->
   <Style x:Key="NavItem" TargetType="ListBoxItem">
     <Setter Property="Foreground" Value="{StaticResource MenuBrush}" />
-    <Setter Property="Padding" Value="10,0" />
-    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="7,0" />
+    <Setter Property="Height" Value="32" />
     <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
-    <Setter Property="Margin" Value="0,0,0,2" />
+    <Setter Property="Margin" Value="3,0,3,4" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
@@ -403,8 +404,8 @@
               <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
-              <Setter TargetName="Root" Property="Background" Value="{StaticResource TextBrush}" />
-              <Setter Property="Foreground" Value="{StaticResource BgBrush}" />
+              <Setter TargetName="Root" Property="Background" Value="{StaticResource Surface4Brush}" />
+              <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -415,21 +416,20 @@
   <Style x:Key="SiteRow" TargetType="ListBoxItem" BasedOn="{StaticResource NavItem}">
     <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
     <Setter Property="AutomationProperties.HelpText" Value="{Binding RowNote}" />
-    <Setter Property="Height" Value="32" />
   </Style>
-  <!-- A filter in the side menu (DataContext: a SiteFilterOption). White while its table is on screen; only a light surface
+  <!-- A filter in the side menu (DataContext: a SiteFilterOption). Selected while its table is on screen; only a fainter surface
        while a site is open, because it still says which sites the list has. -->
   <Style x:Key="FilterRow" TargetType="Button">
     <Setter Property="Foreground" Value="{StaticResource MenuBrush}" />
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Height" Value="34" />
-    <Setter Property="Margin" Value="0,0,0,2" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Margin" Value="3,0,3,4" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="Root" CornerRadius="9" Background="{TemplateBinding Background}" Padding="10,0">
+          <Border x:Name="Root" CornerRadius="9" Background="{TemplateBinding Background}" Padding="7,0">
             <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
           </Border>
           <ControlTemplate.Triggers>
@@ -441,8 +441,8 @@
               <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsShown}" Value="True">
-              <Setter TargetName="Root" Property="Background" Value="{StaticResource TextBrush}" />
-              <Setter Property="Foreground" Value="{StaticResource BgBrush}" />
+              <Setter TargetName="Root" Property="Background" Value="{StaticResource Surface4Brush}" />
+              <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             </DataTrigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
