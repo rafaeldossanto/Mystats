@@ -129,6 +129,43 @@ public class ShellViewModelTests
     }
 
     [Fact]
+    public async Task A_database_down_at_startup_is_tried_again_every_minute_until_it_answers()
+    {
+        var rig = new Rig();
+        rig.Connector.Outcome = ConnectionOutcome.Unreachable;
+        await rig.Shell.StartAsync();
+
+        rig.H.Time.Advance(ShellViewModel.RefreshPeriod);
+        Assert.Equal(2, rig.Connector.Calls.Count);
+        Assert.True(rig.Shell.IsMongoDown);
+
+        rig.Connector.Outcome = ConnectionOutcome.Connected;
+        rig.H.Time.Advance(ShellViewModel.RefreshPeriod);
+
+        Assert.False(rig.Shell.IsMongoDown);
+        Assert.True(rig.H.Control.Started);
+        Assert.Equal(1, rig.Finance.Calls);
+    }
+
+    [Fact]
+    public async Task The_database_down_strip_speaks_of_docker_only_when_the_database_is_local()
+    {
+        var rig = new Rig();
+        Assert.True(rig.Shell.IsDatabaseLocal);
+        Assert.Contains("Docker", rig.Shell.MongoDownHelp);
+
+        var changed = new List<string?>();
+        rig.Shell.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        await rig.H.Settings.SaveAsync(rig.H.Settings.Current with { Collection = new CollectionSettings { Mode = CollectionMode.Remote } }, TestContext.Current.CancellationToken);
+
+        Assert.False(rig.Shell.IsDatabaseLocal);
+        Assert.DoesNotContain("Docker", rig.Shell.MongoDownHelp);
+        Assert.Contains("Tailscale", rig.Shell.MongoDownHelp);
+        Assert.Contains(nameof(ShellViewModel.IsDatabaseLocal), changed);
+        Assert.Contains(nameof(ShellViewModel.MongoDownHelp), changed);
+    }
+
+    [Fact]
     public async Task A_data_key_problem_blocks_the_app()
     {
         var rig = new Rig();

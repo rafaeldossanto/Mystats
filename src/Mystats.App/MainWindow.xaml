@@ -339,9 +339,8 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                   <TextBlock Text="O banco não respondeu." FontWeight="SemiBold" Foreground="{StaticResource WarnBrush}" />
-                  <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,8"
-                             Text="Veja se o container está de pé (precisa do Docker). Para subir, rode na pasta do projeto:" />
-                  <Grid>
+                  <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,8,0" Text="{Binding MongoDownHelp}" />
+                  <Grid Margin="0,8,0,0" Visibility="{Binding IsDatabaseLocal, Converter={StaticResource BoolVisible}}">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="320" />
                       <ColumnDefinition Width="Auto" />

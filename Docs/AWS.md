@@ -241,6 +241,8 @@ Abra o app e, em Configurações:
 1. Troque a connection string do Mongo para `mongodb://mystats-app:<senha do app>@<nome-na-tailscale>:27017/?authSource=admin`.
 2. Ligue "Coleta no servidor" (Configurações → Banco de dados). A partir daí, o PC coleta só o uso de IA.
 
+Daí em diante o PC não precisa do Docker, só da Tailscale conectada. Se ela ainda não estiver no ar quando o app abrir, ele avisa e tenta de novo a cada minuto.
+
 Faça isso **antes** de subir o worker. Se o PC continuar coletando no banco local enquanto o worker coleta no da nuvem, a trava de coleta não vale entre os dois. O Strava troca o refresh token a cada uso, e um dos dois perde o login.
 
 ### 10. Subir o worker
