@@ -152,6 +152,17 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
     /// <summary>The command shown in the "Primeiros passos" and "banco fora do ar" panels.</summary>
     public string ComposeCommandText => ComposeCommand;
 
+    /// <summary>
+    /// Whether the database is this PC's own container. With "Coleta no servidor" on it is the server's, so the "banco fora do
+    /// ar" panel must not send the owner to Docker.
+    /// </summary>
+    public bool IsDatabaseLocal => _settings.Current.Collection.Mode == CollectionMode.Local;
+
+    /// <summary>What to check when the database does not answer.</summary>
+    public string MongoDownHelp => IsDatabaseLocal
+        ? "Veja se o container está de pé (precisa do Docker). Para subir, rode na pasta do projeto:"
+        : "O banco fica no servidor. Veja se este PC tem internet e se a Tailscale está conectada. O app tenta de novo a cada minuto.";
+
     /// <summary>What the window is showing.</summary>
     [ObservableProperty]
     private AppPhase _phase = AppPhase.Connecting;
@@ -391,14 +402,16 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
                 Phase = AppPhase.Ready;
                 _control.StartOnce();
                 _hub.Load();
-                _timer ??= _time.CreateTimer(_ => _ui.Post(() => _ = TickAsync()), null, RefreshPeriod, RefreshPeriod);
+                StartTimer();
                 await RefreshAllAsync();
                 break;
 
             case ConnectionOutcome.Unreachable:
                 // Keep the pages: they show their empty states, and the strip offers "Tentar de novo".
+                // The timer runs from here too: an app that opens before the network is up connects by itself later.
                 IsMongoDown = true;
                 Phase = AppPhase.Ready;
+                StartTimer();
                 foreach (AreaViewModel area in _areas)
                 {
                     area.UpdateStatus();
@@ -417,6 +430,9 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    private void StartTimer() =>
+        _timer ??= _time.CreateTimer(_ => _ui.Post(() => _ = TickAsync()), null, RefreshPeriod, RefreshPeriod);
+
     private void OnSettingsChanged()
     {
         MystatsSettings settings = _settings.Current;
@@ -427,6 +443,9 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
             // Only the window zoom changed (Ctrl + mouse wheel): nothing to re-read.
             return;
         }
+
+        OnPropertyChanged(nameof(IsDatabaseLocal));
+        OnPropertyChanged(nameof(MongoDownHelp));
 
         bool databaseChanged = !string.Equals(settings.EffectiveDatabaseName, _connectedDatabase, StringComparison.Ordinal)
             || settings.DemoMode != _connectedDemo;
