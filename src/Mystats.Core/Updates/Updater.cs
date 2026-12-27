@@ -28,6 +28,10 @@ public enum UpdateStage
 /// then hands it to <c>launch</c>. Only a release whose signature verifies with the key built into the app
 /// (<see cref="ReleaseSigningKey"/>) is offered; an installer whose hash does not match is deleted and never run. A build
 /// without the key never looks for updates.
+/// <para>
+/// It also tidies up, with or without the key: the installer of a finished update and the installers of earlier versions
+/// that were downloaded by hand (<see cref="SavedInstallers"/>) do not stay on the disk.
+/// </para>
 /// </summary>
 public sealed class Updater : IDisposable
 {
@@ -48,6 +52,7 @@ public sealed class Updater : IDisposable
     private readonly ReleaseSigningKey? _key;
     private readonly Action<string> _launch;
     private readonly string _downloads;
+    private readonly string? _savedInstallers;
     private readonly CancellationTokenSource _stop = new();
     private ITimer? _timer;
 
@@ -60,6 +65,7 @@ public sealed class Updater : IDisposable
     /// <param name="signingKey">The owner's release signing key built into the app; <c>null</c> turns the updates off.</param>
     /// <param name="launch">Runs the checked installer (and quits the app).</param>
     /// <param name="downloadDirectory">Where the installer is downloaded; a temporary folder by default.</param>
+    /// <param name="savedInstallers">Where the person saves installers downloaded by hand; <c>null</c> leaves them alone.</param>
     public Updater(
         IUpdateSource source,
         HttpClient http,
@@ -68,7 +74,8 @@ public sealed class Updater : IDisposable
         Version current,
         ReleaseSigningKey? signingKey,
         Action<string> launch,
-        string? downloadDirectory = null)
+        string? downloadDirectory = null,
+        string? savedInstallers = null)
     {
         _source = source;
         _http = http;
@@ -78,6 +85,7 @@ public sealed class Updater : IDisposable
         _key = signingKey;
         _launch = launch;
         _downloads = downloadDirectory ?? Path.Combine(Path.GetTempPath(), "Mystats-update");
+        _savedInstallers = savedInstallers;
     }
 
     /// <summary>Raised when the stage or the progress changed. It can run on any thread.</summary>
@@ -112,7 +120,7 @@ public sealed class Updater : IDisposable
     public void Start()
     {
         DeleteDownloads();
-        _timer ??= _time.CreateTimer(_ => _ = CheckAsync(), null, FirstCheckAfter, CheckEvery);
+        _timer ??= _time.CreateTimer(_ => Tick(), null, FirstCheckAfter, CheckEvery);
     }
 
     /// <summary>
@@ -181,6 +189,28 @@ public sealed class Updater : IDisposable
         _stop.Dispose();
     }
 
+    private void Tick()
+    {
+        TidyUp();
+        _ = CheckAsync();
+    }
+
+    // The installer opens the new version before it ends, so when the app starts its file is still in use: that is why the
+    // cleaning is done again here, with the installer gone.
+    private void TidyUp()
+    {
+        if (Stage is UpdateStage.Downloading or UpdateStage.Installing)
+        {
+            return;
+        }
+
+        DeleteDownloads();
+        if (_savedInstallers is not null)
+        {
+            SavedInstallers.DeleteOlderThan(_savedInstallers, _current);
+        }
+    }
+
     private void DeleteDownloads()
     {
         try
@@ -192,7 +222,7 @@ public sealed class Updater : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // A leftover installer is harmless: the next update overwrites it.
+            // Still in use: the next check tries again.
         }
     }
 
