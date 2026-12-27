@@ -248,6 +248,52 @@ public class WalletPaymentTests
     }
 
     [Fact]
+    public async Task An_open_bill_is_not_paid_with_real_money()
+    {
+        WalletViewModel wallet = Open();
+        wallet.TapCardCommand.Execute("card-open");
+
+        Assert.Equal((false, "Fatura aberta: pague depois que fechar"), (wallet.ShowsPay, wallet.Info));
+        Assert.False(wallet.PayCommand.CanExecute(null));
+        await wallet.PayCommand.ExecuteAsync(null);
+        Assert.False(wallet.Sheet!.IsOpen);
+
+        _payer.Account = PayerAccount.None;
+        Assert.Equal((true, string.Empty), (wallet.ShowsPay, wallet.Info)); // the simulation takes any bill
+    }
+
+    [Fact]
+    public async Task What_was_asked_with_one_key_is_forgotten_when_the_key_changes()
+    {
+        WalletViewModel wallet = Open();
+        PaymentSheetViewModel sheet = await ReviewAsync(wallet);
+        Assert.True(sheet.ConfirmCommand.CanExecute(null));
+
+        _payer.Account = PayerAccount.Test;
+
+        Assert.Equal((false, false), (sheet.IsOpen, sheet.ConfirmCommand.CanExecute(null)));
+        await sheet.ConfirmCommand.ExecuteAsync(null);
+        Assert.Empty(_payer.Orders);
+    }
+
+    [Fact]
+    public async Task An_answer_that_comes_after_the_sheet_closed_is_not_used()
+    {
+        WalletViewModel wallet = Open();
+        PaymentSheetViewModel sheet = wallet.Sheet!;
+        _payer.Quote = code =>
+        {
+            _payer.Account = PayerAccount.Test; // the key changes while the answer is on its way
+            return new PaymentQuote(code, "BANCO EXEMPLO S.A.", null, null, 412.50m, null, null, null, null);
+        };
+        await ReviewAsync(wallet);
+
+        await wallet.PayCommand.ExecuteAsync(null);
+
+        Assert.Equal((true, PaymentStep.Code, false), (sheet.IsOpen, sheet.Step, sheet.ConfirmCommand.CanExecute(null)));
+    }
+
+    [Fact]
     public async Task Esc_closes_the_sheet_before_the_card()
     {
         WalletViewModel wallet = Open();

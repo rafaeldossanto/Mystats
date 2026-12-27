@@ -23,6 +23,8 @@ O Asaas desativa a chave que fica 3 meses sem uso. Abrir a Carteira já conta co
 
 ## Pagar uma fatura
 
+Só a fatura **fechada** pode ser paga. A aberta ainda recebe compras e o vencimento dela é uma estimativa; o botão aparece quando ela fecha e a Pluggy a entrega.
+
 1. Em **Carteira**, puxe o cartão e clique em **Pagar**.
 2. No app do banco do cartão, copie o **Pix copia e cola** ou a **linha digitável** da fatura e cole. A Pluggy não entrega esse código, então ele sempre vem de você.
 3. Confira quem recebe, o valor, a tarifa e os avisos (valor diferente da fatura, boleto já pago, saldo que falta, pagamento que só sai outro dia).

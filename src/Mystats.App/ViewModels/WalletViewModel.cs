@@ -462,7 +462,11 @@ public sealed partial class WalletViewModel : ObservableObject
 
         if (IsReal)
         {
-            Sheet!.Open(card, PaymentOf(card));
+            if (card.IsClosed)
+            {
+                Sheet!.Open(card, PaymentOf(card));
+            }
+
             return;
         }
 
@@ -492,7 +496,7 @@ public sealed partial class WalletViewModel : ObservableObject
     }
 
     private bool CanPay() => !IsPaying && Selected is { HasBill: true } card
-        && (IsReal ? PaymentOf(card)?.State != PaymentState.Paid
+        && (IsReal ? card.IsClosed && PaymentOf(card)?.State != PaymentState.Paid
             : _paid.ContainsKey(card.AccountId) || (_source is { } source && Funds(source) >= card.Total));
 
     /// <summary>Adds a made-up balance big enough for every bill, or takes it away. Either way the simulation starts over.</summary>
@@ -529,7 +533,7 @@ public sealed partial class WalletViewModel : ObservableObject
     private static bool IsOf(BillPayment payment, WalletCard card) => payment.AccountId == card.AccountId && payment.DueDate == card.DueDate;
 
     // The real payment of a card's bill, unless it took no money.
-    private BillPayment? PaymentOf(WalletCard card) => IsReal ? _made.FirstOrDefault(p => !p.AllowsAnother && IsOf(p, card)) : null;
+    private BillPayment? PaymentOf(WalletCard card) => IsReal && card.IsClosed ? _made.FirstOrDefault(p => !p.AllowsAnother && IsOf(p, card)) : null;
 
     // A key was stored or removed, or demonstration mode changed: what one side paid says nothing to the other.
     private void TakeAccount()
@@ -547,7 +551,7 @@ public sealed partial class WalletViewModel : ObservableObject
         _payerBalance = null;
         _keepsOrder = false;
         _step++;
-        Sheet?.CloseCommand.Execute(null);
+        Sheet?.Dismiss();
     }
 
     // What the sheet or the provider says about a payment.
@@ -717,9 +721,10 @@ public sealed partial class WalletViewModel : ObservableObject
         CardMark? mark = MarkOf(card);
         bool paid = mark is { Tag: WalletTag.Paid };
         decimal missing = IsReal ? 0m : card.Total - (_source is null ? 0m : Funds(_source));
-        ShowsPay = card.HasBill;
+        ShowsPay = IsReal ? card.IsClosed : card.HasBill;
         ShowsPayer = IsSimulation && card.HasBill && !paid && _accounts.Count > 0;
-        Info = card.HasBill ? string.Empty
+        Info = ShowsPay ? string.Empty
+            : card.HasBill ? "Fatura aberta: pague depois que fechar"
             : card.AvailableCredit is { } free ? "Limite livre: " + _display.Money(free)
             : "Nada para pagar";
         PayText = paid ? IsReal ? "Fatura paga" : "Desfazer"

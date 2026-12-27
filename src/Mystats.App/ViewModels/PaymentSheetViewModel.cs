@@ -183,6 +183,7 @@ public sealed partial class PaymentSheetViewModel : ObservableObject
             return;
         }
 
+        WalletCard? card = _card;
         await AskAsync(async () =>
         {
             PaymentQuote quote = await _payments.QuoteAsync(code);
@@ -191,7 +192,14 @@ public sealed partial class PaymentSheetViewModel : ObservableObject
                 throw new PaymentException(refusal);
             }
 
-            _balance = await BalanceAsync();
+            decimal? balance = await BalanceAsync();
+            if (_card != card)
+            {
+                // The sheet was closed meanwhile, or is on another bill: this answer is not about it.
+                return;
+            }
+
+            _balance = balance;
             _quote = quote;
             Step = PaymentStep.Review;
         });
@@ -215,11 +223,15 @@ public sealed partial class PaymentSheetViewModel : ObservableObject
             return;
         }
 
-        Code = string.Empty;
-        _quote = null;
-        _payment = sent;
-        Step = PaymentStep.Status;
-        Paint();
+        if (_card == card)
+        {
+            Code = string.Empty;
+            _quote = null;
+            _payment = sent;
+            Step = PaymentStep.Status;
+            Paint();
+        }
+
         Updated?.Invoke(this, sent);
         Following = FollowAsync(sent);
     }
