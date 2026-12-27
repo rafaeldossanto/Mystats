@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Mystats.Core.Collection;
 
 namespace Mystats.Core.Overview;
@@ -45,6 +46,13 @@ public sealed record FinanceOverview(
     /// next closed bill waiting for payment. Empty when there is no card.
     /// </summary>
     public IReadOnlyList<CardOverview> Cards { get; init; } = [];
+
+    /// <summary>
+    /// The checking accounts, for the wallet of the Finance page. It stays out of any JSON: the MCP server writes this record as it
+    /// is, and the accounts have a tool (and a permission) of their own.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<CheckingAccount> CheckingAccounts { get; init; } = [];
 
     /// <summary>The investments still held (balance or quantity above zero), largest balance first.</summary>
     public IReadOnlyList<InvestmentPosition> Investments { get; init; } = [];

@@ -104,7 +104,7 @@ A Pluggy erra a categoria de alguns estabelecimentos e não tem como saber que u
 
 ## Contrato `FinanceOverview` (T06)
 
-Cresceu de forma compatível com a tela da T03: `Cards` (lista de `CardOverview`: conta, instituição, nome, limite, disponível, dívida, `OpenBill` e `NextBill`), `CategorySpending.Label` e `TopExpense.CategoryLabel` (calculados). Nada existente mudou de forma. `FinanceCategories` (em `Mystats.Core.Overview`) traz a tabela de categorias do Wallet em português; categoria desconhecida mostra o texto original e a ausente, "Sem categoria".
+Cresceu de forma compatível com a tela da T03: `Cards` (lista de `CardOverview`: conta, instituição, nome, limite, disponível, dívida, `OpenBill` e `NextBill`), `CategorySpending.Label` e `TopExpense.CategoryLabel` (calculados). Nada existente mudou de forma. `CheckingAccounts` (conta, instituição e saldo das contas-correntes) existe só para a carteira da tela de Finanças e fica fora do JSON, para o servidor MCP não passar a mostrar contas no resumo. `FinanceCategories` (em `Mystats.Core.Overview`) traz a tabela de categorias do Wallet em português; categoria desconhecida mostra o texto original e a ausente, "Sem categoria".
 
 ## Demonstração (T06)
 

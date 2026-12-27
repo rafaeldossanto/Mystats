@@ -149,6 +149,13 @@ dotnet test -c Release
 - **What counts as spending or income is decided by `MoneyFlow`** (`Mystats.Data/Overview`), never by `SpendingRules` or a category alone: it also needs the other side of the money, so give it every account and `MoneyFlow.EdgeDays` more on each side of the period, then filter.
 - **The owner's corrections** (`finance_payee_rules`, `IPayeeRuleEditor`) are applied on read by `PayeeCategories`, before `MoneyFlow`; the stored transaction keeps what the provider sent. The payee is encrypted and never logged or printed. They are written by the app (Finance, "Corrigir gastos") or by the worker's `payee-rule` command, never by the MCP server. Details: `Docs/Finanças - coletor da Pluggy.md`.
 
+## Wallet (Finance page)
+
+- The Finance page has two sides, "Resumo" and "Carteira" (`FinanceViewModel.IsWalletOpen`). The wallet shows each credit card with the bill it asks for: the closed one or, without it, the open one as an estimate. The rules are pure (`WalletRules`, Core), the state is in `WalletViewModel` and the drawing in `WalletView`, which keeps neutral colors of its own.
+- **Paying is a simulation**: no money moves and nothing is stored. It lives in `WalletViewModel` and is forgotten when a bill changes or the app closes. `PayAsync` is the only place where a payment happens; the bar at the top of the wallet says it is a simulation and has to stay for as long as it is one.
+- `FinanceOverview.CheckingAccounts` is `[JsonIgnore]`: the MCP server writes the overview as it is, and accounts have a tool and a permission of their own there.
+- Movement is `Controls/Glide` (attached properties that take an element to where a binding says), `RollingNumber` and `Confetti`; all of them stand still when Windows shows no animations. The metal is painted at run time (`BrushedMetal`), no picture in the repository.
+
 ## Activity calendar
 
 - The overview has a GitHub-style calendar: one rounded square per day of the last 53 weeks, coloured in the app blue by AI tokens or by money spent, picked by two icons. Contract and pure rules (range, quartile intensity) in `Mystats.Core/Overview/Activity.cs`; `ActivityQuery` (Data) sums `ai_daily` and the transactions that count as spending (`MoneyFlow`). Only dates and amounts leave it; text is decrypted only when the owner corrected some category.

@@ -172,10 +172,6 @@
                   <DataTrigger Binding="{Binding RowNoteTone}" Value="Neutral">
                     <Setter TargetName="Note" Property="Foreground" Value="{StaticResource MutedBrush}" />
                   </DataTrigger>
-                  <!-- On the white pill every text is dark. -->
-                  <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                    <Setter TargetName="Note" Property="Foreground" Value="{StaticResource BgBrush}" />
-                  </DataTrigger>
                 </DataTemplate.Triggers>
               </DataTemplate>
             </ListBox.ItemTemplate>
