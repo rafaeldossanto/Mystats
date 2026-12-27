@@ -369,4 +369,23 @@ public class FinanceOverviewTests(MongoFixture mongo)
 
         Assert.Equal(["Alfa", "Zeta"], overview.Cards.Select(c => c.Name));
     }
+
+    [Fact]
+    public async Task Only_checking_accounts_can_pay_from_the_wallet()
+    {
+        await using TestHost host = await new TestHost(mongo).InitializedAsync();
+        await host.Accounts.UpsertAsync(
+        [
+            Account("checking-b", FinanceAccountKind.Checking) with { Institution = "Banco B", Balance = 20.5m },
+            Account("checking-a", FinanceAccountKind.Checking) with { Institution = "Banco A", Balance = 10m },
+            Account("savings", FinanceAccountKind.Savings) with { Balance = 500m },
+            Account("card", FinanceAccountKind.CreditCard) with { Balance = 90m },
+        ], Ct);
+
+        FinanceOverview overview = await host.FinanceQuery.GetAsync(Ct);
+
+        Assert.Equal(
+            [new CheckingAccount("checking-a", "Banco A", 10m), new CheckingAccount("checking-b", "Banco B", 20.5m)],
+            overview.CheckingAccounts);
+    }
 }

@@ -341,6 +341,22 @@ internal static class Samples
             new InvestmentMove("inv-1", "Ação Exemplo", "EXMP3", "2026-11-05", InvestmentMoveKind.Buy, 10m, 21.4m, 214m, 4.9m),
             new InvestmentMove("inv-1", "Ação Exemplo", "EXMP3", "2026-11-20", InvestmentMoveKind.Income, null, null, 3.2m, null),
         ],
+        Cards =
+        [
+            new CardOverview("card-late", "Banco Exemplo S.A.", "CARTÃO BANCO EXEMPLO GOLD", 5000m, 1200m, 640m, null,
+                new UpcomingBill("b2", "Banco Exemplo S.A.", "Cartão", "2026-12-20", "2026-12-12", 640m, 64m)),
+            new CardOverview("card-soon", "Nubank", "platinum", 3000m, 2100m, 412.5m, null,
+                new UpcomingBill("b1", "Nubank", "Cartão", "2026-12-04", "2026-11-27", 412.5m, 41.25m)),
+            new CardOverview("card-open", "Bradesco", "ELO MAIS", 1000m, 300m, 265.4m,
+                new OpenCardBill("2026-11-28", "2026-12-28", "2027-01-08", 265.4m, 7), null),
+            new CardOverview("card-empty", "Rico Investimentos", "Cartão Rico Visa Infinite", 3000m, 3000m, 0m, null, null),
+        ],
+        CheckingAccounts =
+        [
+            new CheckingAccount("acc-1", "Bradesco", 320m),
+            new CheckingAccount("acc-2", "Nubank", 700.2m),
+            new CheckingAccount("acc-3", "Nubank", 80m),
+        ],
     };
 
     public static FinanceOverview EmptyFinance() => new(

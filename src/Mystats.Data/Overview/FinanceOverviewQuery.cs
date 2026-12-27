@@ -179,6 +179,11 @@ public sealed class FinanceOverviewQuery : IFinanceOverviewQuery
             top)
         {
             Cards = cards,
+            CheckingAccounts = accountList
+                .Where(a => a.Kind == FinanceAccountKind.Checking)
+                .OrderBy(a => a.Institution, StringComparer.Ordinal).ThenBy(a => a.ProviderId, StringComparer.Ordinal)
+                .Select(a => new CheckingAccount(a.ProviderId, a.Institution, a.Balance))
+                .ToList(),
             Investments = InvestmentViews.Positions(investments, movements),
             InvestmentMoves = InvestmentViews.Moves(investments, movements).Take(MoveCount).ToList(),
         };

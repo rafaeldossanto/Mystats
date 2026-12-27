@@ -2,6 +2,7 @@ using Mystats.App.Formatting;
 using Mystats.Core.Collection;
 using Mystats.Core.Overview;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Mystats.App.ViewModels;
 
@@ -46,12 +47,32 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
     {
         _query = query;
         PayeeRules = payeeRules;
+        Wallet = new WalletViewModel(context.Display, context.Time);
         payeeRules.Changed += (_, _) => _ = RefreshAsync();
         CardCaption = "Patrimônio";
     }
 
     /// <summary>Where the owner corrects a category or marks a yearly charge.</summary>
     public PayeeRulesViewModel PayeeRules { get; }
+
+    /// <summary>The credit cards and their bills in a wallet that opens.</summary>
+    public WalletViewModel Wallet { get; }
+
+    /// <summary>Whether the page shows the wallet instead of the summary.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsWallet))]
+    private bool _isWalletOpen;
+
+    /// <summary>Whether the wallet is on screen: open, and with something read to put in it.</summary>
+    public bool ShowsWallet => IsWalletOpen && HasData;
+
+    /// <summary>Shows the summary.</summary>
+    [RelayCommand]
+    private void ShowSummary() => IsWalletOpen = false;
+
+    /// <summary>Shows the wallet.</summary>
+    [RelayCommand]
+    private void ShowWallet() => IsWalletOpen = true;
 
     /// <inheritdoc />
     public override string EmptyText => "Ainda não há dados de finanças. Configure a Pluggy em Configurações para começar.";
@@ -140,6 +161,7 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
             || overview.UpcomingBills.Count > 0
             || overview.TopExpenses.Count > 0
             || overview.Investments.Count > 0;
+        OnPropertyChanged(nameof(ShowsWallet));
 
         NetWorthText = Display.Money(overview.NetWorth);
         BalanceText = Display.Money(overview.TotalBalance);
@@ -189,6 +211,7 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
         Investments = overview.Investments.Select(ToRow).ToList();
         InvestmentMoves = overview.InvestmentMoves.Select(ToRow).ToList();
         HasInvestments = Investments.Count > 0 || InvestmentMoves.Count > 0;
+        Wallet.Show(overview);
 
         CardHeadline = NetWorthText;
         CategorySpending? topCategory = overview.SpendingByCategory.FirstOrDefault(c => c.Current > 0);
