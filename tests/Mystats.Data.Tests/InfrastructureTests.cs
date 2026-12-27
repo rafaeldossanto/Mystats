@@ -28,6 +28,7 @@ public class InfrastructureTests(MongoFixture mongo)
             (CollectionNames.FinanceAccounts, "providerId", "providerId"),
             (CollectionNames.FinanceTransactions, "providerId", "providerId"),
             (CollectionNames.FinanceBills, "providerId", "providerId"),
+            (CollectionNames.FinancePayments, "billKey", "billKey"),
             (CollectionNames.FinanceInvestments, "providerId", "providerId"),
             (CollectionNames.FinanceInvestmentTransactions, "providerId", "providerId"),
             (CollectionNames.FinanceDaily, "day", "day"),

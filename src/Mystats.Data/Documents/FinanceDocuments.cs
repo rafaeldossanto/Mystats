@@ -1,3 +1,5 @@
+using Mystats.Core.Payments;
+
 namespace Mystats.Data.Documents;
 
 /// <summary>The kind of a finance account.</summary>
@@ -136,6 +138,46 @@ public sealed record FinancePayeeRuleDocument
     public bool Annual { get; init; }
 
     /// <summary>When the rule was written (UTC).</summary>
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
+/// <summary>
+/// A card bill the app paid (<c>finance_payments</c>). Unique key: <see cref="BillKey"/>, so a bill has one payment at a time.
+/// Neither the payment code nor who receives is stored.
+/// </summary>
+public sealed record FinancePaymentDocument
+{
+    /// <summary>Which bill it is: the kind of account that pays, the card and the due date.</summary>
+    public string BillKey { get; init; } = "";
+
+    /// <summary>The card's account id.</summary>
+    public string AccountId { get; init; } = "";
+
+    /// <summary>When the bill is due, <c>yyyy-MM-dd</c>.</summary>
+    public string DueDate { get; init; } = "";
+
+    /// <summary>The random text sent along with the payment.</summary>
+    public string Reference { get; init; } = "";
+
+    /// <summary>Whether it was made in the provider's test environment.</summary>
+    public bool IsTest { get; init; }
+
+    /// <summary>Pix or boleto.</summary>
+    public PaymentMethod Method { get; init; }
+
+    /// <summary>The amount.</summary>
+    public decimal Amount { get; init; }
+
+    /// <summary>Where it stands.</summary>
+    public PaymentState State { get; init; }
+
+    /// <summary>The provider's id, once it answered.</summary>
+    public string? ProviderId { get; init; }
+
+    /// <summary>When it was sent (UTC).</summary>
+    public DateTimeOffset StartedAt { get; init; }
+
+    /// <summary>When its state was last seen (UTC).</summary>
     public DateTimeOffset UpdatedAt { get; init; }
 }
 

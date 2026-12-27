@@ -37,6 +37,7 @@ public static class MystatsHost
         // Demonstration mode switches every collector off in the scheduler, so registering them is always safe.
         services.AddMystatsAiSource();
         services.AddMystatsFinanceSource();
+        services.AddMystatsPayments();
         services.AddMystatsSitesSource();
         services.AddMystatsSalesSource();
         services.AddMystatsHealthSource();

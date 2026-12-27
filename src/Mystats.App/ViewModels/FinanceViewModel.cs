@@ -1,6 +1,7 @@
 using Mystats.App.Formatting;
 using Mystats.Core.Collection;
 using Mystats.Core.Overview;
+using Mystats.Core.Payments;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -42,12 +43,12 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
     private readonly IFinanceOverviewQuery _query;
 
     /// <summary>Creates the area.</summary>
-    public FinanceViewModel(IFinanceOverviewQuery query, PayeeRulesViewModel payeeRules, AreaContext context)
+    public FinanceViewModel(IFinanceOverviewQuery query, PayeeRulesViewModel payeeRules, AreaContext context, BillPaymentService? payments = null)
         : base(AppPage.Finance, "Finanças", [SourceIds.Finance], context)
     {
         _query = query;
         PayeeRules = payeeRules;
-        Wallet = new WalletViewModel(context.Display, context.Time);
+        Wallet = new WalletViewModel(context.Display, context.Time, payments);
         payeeRules.Changed += (_, _) => _ = RefreshAsync();
         CardCaption = "Patrimônio";
     }
@@ -72,7 +73,11 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
 
     /// <summary>Shows the wallet.</summary>
     [RelayCommand]
-    private void ShowWallet() => IsWalletOpen = true;
+    private Task ShowWalletAsync()
+    {
+        IsWalletOpen = true;
+        return Wallet.ReadPaymentsAsync();
+    }
 
     /// <inheritdoc />
     public override string EmptyText => "Ainda não há dados de finanças. Configure a Pluggy em Configurações para começar.";

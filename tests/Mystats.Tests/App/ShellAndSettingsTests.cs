@@ -28,7 +28,7 @@ public class ShellViewModelTests
             var health = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), H.Context);
             Sink = new FakeAlertSink();
             Alerts = new AlertsViewModel(finance, ai, sites, health, H.Hub, H.Settings, H.Time, [], Sink, H.Navigation);
-            SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), new FakeStravaAccount(), H.Control, H.RemoteSignOut, new SiteKeyStore(H.Vault), new FakeSalesKeyCheck());
+            SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), new FakeStravaAccount(), H.Control, H.RemoteSignOut, new SiteKeyStore(H.Vault), new FakeSalesKeyCheck(), new PaymentKeyStore(H.Vault), new FakePaymentKeyCheck());
             Shell = new ShellViewModel(
                 H.Settings, H.Secrets, Connector, H.Control, H.Hub, new SyncDispatcher(), H.Time, Clipboard, H.Navigation, H.Display,
                 new OverviewViewModel(finance, ai, sites, health, Alerts, H.Navigation), finance, ai, sites, health, SettingsPage);
@@ -310,8 +310,8 @@ public class ShellViewModelTests
 
 public class SettingsViewModelTests
 {
-    private static SettingsViewModel Create(Harness h, FakeStartup? startup = null, FakeHealthAccount? health = null, FakeStravaAccount? strava = null, FakeSalesKeyCheck? stripe = null) =>
-        new(h.Settings, h.Secrets, startup ?? new FakeStartup(), h.Display, health ?? new FakeHealthAccount(), strava ?? new FakeStravaAccount(), h.Control, h.RemoteSignOut, new SiteKeyStore(h.Vault), stripe ?? new FakeSalesKeyCheck());
+    private static SettingsViewModel Create(Harness h, FakeStartup? startup = null, FakeHealthAccount? health = null, FakeStravaAccount? strava = null, FakeSalesKeyCheck? stripe = null, FakePaymentKeyCheck? asaas = null) =>
+        new(h.Settings, h.Secrets, startup ?? new FakeStartup(), h.Display, health ?? new FakeHealthAccount(), strava ?? new FakeStravaAccount(), h.Control, h.RemoteSignOut, new SiteKeyStore(h.Vault), stripe ?? new FakeSalesKeyCheck(), new PaymentKeyStore(h.Vault), asaas ?? new FakePaymentKeyCheck());
 
     [Fact]
     public async Task Signing_in_with_strava_updates_the_state_and_refreshes_only_strava()
@@ -741,6 +741,34 @@ public class SettingsViewModelTests
         Assert.True(again.Sites[0].ShowsSales);
         again.EditSiteCommand.Execute(again.Sites[1]);
         Assert.False(again.Sites[1].ShowsSales);
+    }
+
+    [Fact]
+    public async Task The_asaas_key_is_checked_and_stays_in_the_vault_of_this_pc()
+    {
+        var h = new Harness();
+        var asaas = new FakePaymentKeyCheck { Problem = "O Asaas recusou a chave." };
+        SettingsViewModel vm = Create(h, asaas: asaas);
+        SecretFieldViewModel key = Assert.Single(vm.PaymentSecrets);
+        Assert.False(vm.PaymentsReady);
+
+        key.NewValue = "$aact_hmlg_exemplo";
+        await key.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(("O Asaas recusou a chave.", false), (key.Message, vm.PaymentsReady));
+        Assert.Null(h.Vault.Read(PaymentKeyStore.VaultName));
+
+        asaas.Problem = null;
+        await key.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(("$aact_hmlg_exemplo", true, string.Empty), (h.Vault.Read(PaymentKeyStore.VaultName), vm.PaymentsReady, key.NewValue));
+
+        // Not one of the fixed secrets: those can come from the environment and are copied to the server's vault.
+        Assert.DoesNotContain(vm.Secrets, s => s.Label == key.Label);
+        Assert.DoesNotContain(SecretCatalog.All, k => k.ToString() == PaymentKeyStore.VaultName);
+        Assert.DoesNotContain("aact", System.Text.Json.JsonSerializer.Serialize(h.Settings.Current, JsonSettingsStore.JsonOptions), StringComparison.Ordinal);
+
+        key.AskRemovalCommand.Execute(null);
+        key.RemoveCommand.Execute(null);
+        Assert.False(vm.PaymentsReady);
     }
 
     [Fact]

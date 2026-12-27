@@ -12,6 +12,9 @@ public static class CollectionNames
     /// <summary>What the owner said about payees: the right category, a yearly charge (payee encrypted).</summary>
     public const string FinancePayeeRules = "finance_payee_rules";
 
+    /// <summary>The card bills the app paid, one payment per bill.</summary>
+    public const string FinancePayments = "finance_payments";
+
     /// <summary>Credit card bills.</summary>
     public const string FinanceBills = "finance_bills";
 

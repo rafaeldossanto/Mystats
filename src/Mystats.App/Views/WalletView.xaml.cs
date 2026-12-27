@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 using Mystats.App.ViewModels;
 
 namespace Mystats.App.Views;
@@ -25,14 +27,33 @@ public partial class WalletView : UserControl
         if (_wallet is not null)
         {
             _wallet.Paid -= OnPaid;
+            if (_wallet.Sheet is { } old)
+            {
+                old.PropertyChanged -= OnSheetChanged;
+            }
         }
 
         _wallet = wallet;
         if (_wallet is not null)
         {
             _wallet.Paid += OnPaid;
+            if (_wallet.Sheet is { } sheet)
+            {
+                sheet.PropertyChanged += OnSheetChanged;
+            }
         }
     }
+
+    // The sheet asks for a code, so the keyboard goes there when it opens and returns to the wallet when it closes.
+    private void OnSheetChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (sender is PaymentSheetViewModel sheet && e.PropertyName is nameof(PaymentSheetViewModel.IsOpen) or nameof(PaymentSheetViewModel.Step))
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => _ = !sheet.IsOpen ? Focus() : sheet.Step == PaymentStep.Code && CodeInput.Focus());
+        }
+    }
+
+    private void OnShadeClick(object sender, MouseButtonEventArgs e) => _wallet?.Sheet?.CloseCommand.Execute(null);
 
     private void OnPaid(object? sender, EventArgs e) => Paper.Burst();
 }

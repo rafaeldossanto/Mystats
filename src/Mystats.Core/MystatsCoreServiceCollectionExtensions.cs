@@ -25,6 +25,7 @@ public static class MystatsCoreServiceCollectionExtensions
         services.TryAddSingleton<ISecretVault>(CreateVault);
         services.TryAddSingleton<ISecretStore, SecretStore>();
         services.TryAddSingleton<ISiteKeyStore, SiteKeyStore>();
+        services.TryAddSingleton<IPaymentKeyStore, PaymentKeyStore>();
         services.TryAddSingleton<DataKeyManager>();
         services.TryAddSingleton<IFieldProtector>(sp => sp.GetRequiredService<DataKeyManager>());
         services.TryAddSingleton<CollectorScheduler>();
