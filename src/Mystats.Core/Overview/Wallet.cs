@@ -28,6 +28,12 @@ public sealed record WalletCard(
 {
     /// <summary>Whether there is something to pay.</summary>
     public bool HasBill => Total > 0;
+
+    /// <summary>
+    /// Whether real money can pay it: only a closed bill. An open one still grows and its due date is a guess, so a payment
+    /// would mark as paid what is not, or lose its bill when the real date comes.
+    /// </summary>
+    public bool IsClosed => HasBill && !IsEstimate;
 }
 
 /// <summary>What the wallet of the Finance page shows, from the overview already read. Pure rules, no clock and no database.</summary>

@@ -232,6 +232,14 @@ internal sealed class FakeSalesKeyCheck : Mystats.Sources.Sites.Sales.ISalesKeyC
     public Task<string?> ProblemAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(Problem);
 }
 
+/// <summary>An Asaas that accepts every key, or says what is wrong with it.</summary>
+internal sealed class FakePaymentKeyCheck : Mystats.Core.Payments.IPaymentKeyCheck
+{
+    public string? Problem { get; set; }
+
+    public Task<string?> ProblemAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(Problem);
+}
+
 /// <summary>The sign-out requests of remote mode, with a "server" that answers at once (or never, or cannot be reached).</summary>
 internal sealed class FakeSignOutRequestStore : ISignOutRequestStore
 {

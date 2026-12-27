@@ -99,6 +99,9 @@ public sealed class MystatsDatabase
         await CreateAsync<FinancePayeeRuleDocument>(CollectionNames.FinancePayeeRules, cancellationToken,
             Unique("ruleId", Keys<FinancePayeeRuleDocument>().Ascending(d => d.RuleId))).ConfigureAwait(false);
 
+        await CreateAsync<FinancePaymentDocument>(CollectionNames.FinancePayments, cancellationToken,
+            Unique("billKey", Keys<FinancePaymentDocument>().Ascending(d => d.BillKey))).ConfigureAwait(false);
+
         await CreateAsync<FinanceBillDocument>(CollectionNames.FinanceBills, cancellationToken,
             Unique("providerId", Keys<FinanceBillDocument>().Ascending(d => d.ProviderId)),
             Plain("dueDate", Keys<FinanceBillDocument>().Ascending(d => d.DueDate))).ConfigureAwait(false);

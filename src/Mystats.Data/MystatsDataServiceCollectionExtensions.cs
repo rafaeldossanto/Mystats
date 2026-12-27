@@ -1,5 +1,6 @@
 using Mystats.Core.Collection;
 using Mystats.Core.Overview;
+using Mystats.Core.Payments;
 using Mystats.Core.Security;
 using Mystats.Data.Archive;
 using Mystats.Data.Demo;
@@ -29,6 +30,7 @@ public static class MystatsDataServiceCollectionExtensions
         services.TryAddSingleton<IFinanceTransactionRepository, FinanceTransactionRepository>();
         services.TryAddSingleton<IPayeeRuleRepository, PayeeRuleRepository>();
         services.TryAddSingleton<IFinanceBillRepository, FinanceBillRepository>();
+        services.TryAddSingleton<IBillPaymentStore, BillPaymentRepository>();
         services.TryAddSingleton<IFinanceInvestmentRepository, FinanceInvestmentRepository>();
         services.TryAddSingleton<IFinanceInvestmentTransactionRepository, FinanceInvestmentTransactionRepository>();
         services.TryAddSingleton<IFinanceDailyRepository, FinanceDailyRepository>();

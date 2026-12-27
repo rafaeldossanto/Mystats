@@ -1,4 +1,6 @@
 using Mystats.Core.Collection;
+using Mystats.Core.Payments;
+using Mystats.Sources.Finance.Asaas;
 using Mystats.Sources.Finance.Pluggy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -28,6 +30,26 @@ public static class FinanceSourceServiceCollectionExtensions
             .RemoveAllLoggers();
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICollector, FinanceCollector>());
+        return services;
+    }
+
+    /// <summary>
+    /// Registers what pays the card bills with the owner's Asaas account. Only the app calls it: the key is in the vault of the
+    /// owner's PC, and nothing on the server can move money. Like every client that carries a key, it follows no redirect and
+    /// its requests are not logged.
+    /// </summary>
+    public static IServiceCollection AddMystatsPayments(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services
+            .AddHttpClient<AsaasClient>(http => http.Timeout = AsaasClient.RequestTimeout)
+            .ConfigurePrimaryHttpMessageHandler(() => ApiHttpHandler.Create())
+            .RemoveAllLoggers();
+
+        services.TryAddSingleton<IBillPayer, AsaasPayer>();
+        services.TryAddSingleton<IPaymentKeyCheck, AsaasKeyCheck>();
+        services.TryAddSingleton<BillPaymentService>();
         return services;
     }
 }

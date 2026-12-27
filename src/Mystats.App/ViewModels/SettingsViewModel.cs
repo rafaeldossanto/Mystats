@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Mystats.App.Infrastructure;
 using Mystats.Core.Collection;
 using Mystats.Core.Config;
+using Mystats.Core.Payments;
 using Mystats.Sources.Health.Auth;
 using Mystats.Sources.Health.Strava;
 using Mystats.Sources.Sites.Sales;
@@ -54,7 +55,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         ICollectionControl control,
         RemoteSignOut remoteSignOut,
         ISiteKeyStore siteKeys,
-        ISalesKeyCheck salesKeyCheck)
+        ISalesKeyCheck salesKeyCheck,
+        IPaymentKeyStore paymentKeys,
+        IPaymentKeyCheck paymentKeyCheck)
     {
         _settings = settings;
         _startup = startup;
@@ -69,6 +72,12 @@ public sealed partial class SettingsViewModel : ObservableObject
             .Where(k => !HiddenSecrets.Contains(k))
             .Select(k => new SecretFieldViewModel(k, SecretLabel(k), secrets, OnSecretChanged))
             .ToList();
+        PaymentSecrets =
+        [
+            new SecretFieldViewModel(
+                "Chave de API", () => paymentKeys.Get() is null ? null : SecretSource.Vault, paymentKeys.Set, paymentKeys.Delete,
+                () => OnPropertyChanged(nameof(PaymentsReady)), value => paymentKeyCheck.ProblemAsync(value)),
+        ];
         Sources = SourceIds.All.Select(id => new SourceSettingRow(id, SourceLabel(id), SourceHelp(id), OnSourceChanged)).ToList();
         Sections =
         [
@@ -113,6 +122,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _ when DemoMode => "O modo demonstração está ligado, então nenhuma fonte busca dados. Desligue em Geral.",
         SettingsArea.Ai => string.Empty,
         SettingsArea.Sites when RemoteCollection && SellsSomething => "Quem busca estes dados é o servidor, com as configurações dele, menos as vendas, que este PC busca.",
+        SettingsArea.Finance when RemoteCollection => "Quem busca estes dados é o servidor, com as configurações dele. Neste PC vale só o pagamento das faturas pelo Asaas.",
         _ when RemoteCollection => "Quem busca estes dados é o servidor, com as configurações dele. O que você mudar aqui só vale se este PC voltar a buscar, em Banco de dados.",
         _ => string.Empty,
     };
@@ -122,6 +132,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>The credentials of Pluggy.</summary>
     public IReadOnlyList<SecretFieldViewModel> PluggySecrets => SecretsOf(SecretKey.PluggyClientId, SecretKey.PluggyClientSecret);
+
+    /// <summary>The key that pays card bills with real money. Only in the vault of this PC, so it is not one of <see cref="Secrets"/>.</summary>
+    public IReadOnlyList<SecretFieldViewModel> PaymentSecrets { get; }
+
+    /// <summary>Whether the wallet can pay.</summary>
+    public bool PaymentsReady => PaymentSecrets[0].IsConfigured;
 
     /// <summary>The token of Cloudflare.</summary>
     public IReadOnlyList<SecretFieldViewModel> CloudflareSecrets => SecretsOf(SecretKey.CloudflareApiToken);
@@ -325,7 +341,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public static string SourceHelp(string sourceId) => sourceId switch
     {
         SourceIds.Ai => "Tokens, custo e limites de cada assistente. Não precisa de senha nem de login aqui.",
-        SourceIds.Finance => "Contas, cartões, faturas e investimentos. Só leitura: o app não movimenta dinheiro.",
+        SourceIds.Finance => "Contas, cartões, faturas e investimentos. A leitura não movimenta dinheiro.",
         SourceIds.SitesAnalytics => "Visitas por dia, lidas da Cloudflare.",
         SourceIds.SitesUptime => "Abre cada site, mede o tempo de resposta e vê quando o certificado vence.",
         SourceIds.SitesSales => "Faturamento e lucro líquido dos sites com chave da Stripe.",

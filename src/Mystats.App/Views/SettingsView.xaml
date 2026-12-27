@@ -12,7 +12,7 @@
       <Setter Property="Margin" Value="0,0,0,12" />
     </Style>
 
-    <!-- A card with something to set up once: its title, what to do and, on the right, whether it is done (Tag). -->
+    <!-- A card with something to set up once: its title, what to do and, on the right, whether it is done (Tag; null for a step nobody has to take). -->
     <Style x:Key="StepCard" TargetType="HeaderedContentControl">
       <Setter Property="Focusable" Value="False" />
       <Setter Property="Template">
@@ -36,6 +36,10 @@
               <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
                 <Setter TargetName="Done" Property="Visibility" Value="Visible" />
                 <Setter TargetName="Pending" Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="{x:Null}">
+                <Setter TargetName="Pending" Property="Text" Value="opcional" />
+                <Setter TargetName="Pending" Property="Foreground" Value="{StaticResource MutedBrush}" />
               </DataTrigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -341,6 +345,24 @@
                   <TextBlock Text="Cole os Item IDs das suas conexões no Meu Pluggy, um por linha. Não são segredos." Style="{StaticResource Help}" Margin="0,0,0,10" />
                   <TextBox Text="{Binding PluggyItemIds, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MinHeight="74" MaxHeight="150"
                            VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top" AutomationProperties.Name="Item IDs da Pluggy" />
+                </StackPanel>
+              </HeaderedContentControl>
+              <HeaderedContentControl Header="Pagar faturas pelo Asaas">
+                <HeaderedContentControl.Style>
+                  <Style TargetType="HeaderedContentControl" BasedOn="{StaticResource StepCard}">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding PaymentsReady}" Value="True">
+                        <Setter Property="Tag" Value="{Binding PaymentsReady}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </HeaderedContentControl.Style>
+                <StackPanel>
+                  <TextBlock Style="{StaticResource Help}" TextWrapping="Wrap"
+                             Text="Com esta chave, a Carteira deixa de ser simulação e paga a fatura de verdade, com o saldo da sua conta no Asaas. Nada é pago sem você conferir quem recebe e confirmar o valor." />
+                  <TextBlock Style="{StaticResource Help}" TextWrapping="Wrap" Margin="0,6,0,0"
+                             Text="Crie a chave no site do Asaas, em Integrações, com estas permissões: ler o saldo, ler QR Code Pix, ler e criar transação Pix, ler e criar pagamento de conta. Ela fica só no cofre deste PC e não vai para o servidor." />
+                  <ItemsControl Style="{StaticResource SecretList}" ItemsSource="{Binding PaymentSecrets}" />
                 </StackPanel>
               </HeaderedContentControl>
             </StackPanel>

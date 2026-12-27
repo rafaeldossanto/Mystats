@@ -1,6 +1,7 @@
 using Mystats.App;
 using Mystats.App.ViewModels;
 using Mystats.Core.Collection;
+using Mystats.Core.Payments;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Mystats.Tests.App;
@@ -20,5 +21,8 @@ public class HostTests
         // Nothing is resolved: that would read the settings folder and the vault of whoever runs the tests.
         Assert.Contains(services, d => d.ServiceType == typeof(ICollector));
         Assert.Contains(services, d => d.ServiceType == typeof(ShellViewModel));
+
+        // The wallet takes it as optional: without the registration it would go back to simulating, in silence.
+        Assert.Contains(services, d => d.ServiceType == typeof(BillPaymentService));
     }
 }

@@ -10,7 +10,7 @@ Mystats is an open source Windows dashboard (.NET 10 + WPF) that gathers finance
 
 - **Public repository.** Nothing personal in commits, PRs, docs, fixtures or screenshots. Use fictitious names (`Ana`), invented values, `example.com` domains and fake IDs.
 - **Configuration in one place.** Environment variables and the credential vault are read only in `Mystats.Core/Config`. Everything else receives injected config.
-- **Secrets live in the Windows Credential Manager**, with environment variables as an alternative: Pluggy credentials, Cloudflare token, Google client and refresh token, the Stripe key of each site, MongoDB connection string. Never in a repository file or in `settings.json`.
+- **Secrets live in the Windows Credential Manager**, with environment variables as an alternative: Pluggy credentials, Cloudflare token, Google client and refresh token, the Stripe key of each site, the Asaas key, MongoDB connection string. Never in a repository file or in `settings.json`.
 - **No secret has a default value** in code, tests, fixtures or `compose.yaml`. `.env.example` has names only. `.env*` stays out of git.
 - **Never log or display** a secret, token, connection string, transaction description or health value. The Settings screen writes to the vault and only shows "configured".
 - **Execution sessions do not read real data**: not the local Mongo, not `%APPDATA%\Mystats`, `%LOCALAPPDATA%\Mystats`, the former `%APPDATA%\Allstats`, `%LOCALAPPDATA%\Allstats`, `%APPDATA%\Cockpit` and `%LOCALAPPDATA%\Cockpit`, `%LOCALAPPDATA%\MiniInfos`, `~/.claude`, nor the `PLUGGY_*`, `CLOUDFLARE_*`, `GOOGLE_*`, `MYSTATS_*`, `ALLSTATS_*`, `COCKPIT_*` or `WALLET_*` variables. Tests use fictitious data and a temp folder.
@@ -100,7 +100,7 @@ dotnet test -c Release
 - Money: `decimal`, stored as `Decimal128`. Transactions store a positive amount plus a direction.
 - Sensitive text goes through `IFieldProtector` with the context `collection.field`; repositories do it for you.
 - A collector implements `ICollector`, throws `CollectorException` with a safe message (no data, no URL) and is run by `CollectorScheduler`. Screens read only the `I*OverviewQuery` interfaces.
-- A provider's API client (Pluggy, Google, Strava, Cloudflare, Stripe) uses `ApiHttpHandler.Create()` as its primary handler: it never follows a redirect, which would carry a key header, or with a 307/308 a form with a secret, to another host. The uptime probe follows redirects but connects only to public addresses (`PublicAddress`), checked on every connection, and never through a proxy.
+- A provider's API client (Pluggy, Google, Strava, Cloudflare, Stripe, Asaas) uses `ApiHttpHandler.Create()` as its primary handler: it never follows a redirect, which would carry a key header, or with a 307/308 a form with a secret, to another host. The uptime probe follows redirects but connects only to public addresses (`PublicAddress`), checked on every connection, and never through a proxy.
 - Call `DatabaseInitializer.InitializeAsync` once at startup, and again after the database changes (demonstration mode).
 
 ## AI source (T04)
@@ -152,9 +152,19 @@ dotnet test -c Release
 ## Wallet (Finance page)
 
 - The Finance page has two sides, "Resumo" and "Carteira" (`FinanceViewModel.IsWalletOpen`). The wallet shows each credit card with the bill it asks for: the closed one or, without it, the open one as an estimate. The rules are pure (`WalletRules`, Core), the state is in `WalletViewModel` and the drawing in `WalletView`, which keeps neutral colors of its own.
-- **Paying is a simulation**: no money moves and nothing is stored. It lives in `WalletViewModel` and is forgotten when a bill changes or the app closes. `PayAsync` is the only place where a payment happens; the bar at the top of the wallet says it is a simulation and has to stay for as long as it is one.
+- **Without an Asaas key paying is a simulation**: no money moves and nothing is stored. It lives in `WalletViewModel` and is forgotten when a bill changes or the app closes. The bar at the top of the wallet always says which of the two it is ("Simulação: nada sai da conta", "Paga de verdade, pelo Asaas", "Teste do Asaas: nada é pago"). Demonstration mode always simulates.
 - `FinanceOverview.CheckingAccounts` is `[JsonIgnore]`: the MCP server writes the overview as it is, and accounts have a tool and a permission of their own there.
 - Movement is `Controls/Glide` (attached properties that take an element to where a binding says), `RollingNumber` and `Confetti`; all of them stand still when Windows shows no animations. The metal is painted at run time (`BrushedMetal`), no picture in the repository.
+
+## Paying bills (Asaas)
+
+- With an Asaas key in the vault the wallet pays card bills **with real money**, by Pix or boleto, from the balance of the owner's Asaas account. Details and the owner's setup: `Docs/Pagamentos - Asaas.md`.
+- **The key lives only in the vault of the owner's PC** (`IPaymentKeyStore`, entry `AsaasKey`), never a `SecretKey`: no environment variable, never copied by `seed-secrets`. Only the app calls `AddMystatsPayments()`; nothing on the server can move money, and the MCP server has no tool for it.
+- **Money moves in one place**, `PaymentSheetViewModel.ConfirmAsync`, after the owner pasted the code, saw who receives and how much, and clicked. The button is off while values are hidden. Nothing pays by itself, on a schedule or in a batch.
+- **Only a closed bill is paid** (`WalletCard.IsClosed`): an open one still grows and its due date is a guess.
+- **A bill is never paid twice** (`BillPaymentService`, Core): the payment is written to `finance_payments` before it is sent (no database, no payment), the unique index `billKey` accepts another one only after a payment that certainly took no money, no payment is ever retried, and an answer that did not come is `Unknown`, never "not paid". In `AsaasClient` only a clear refusal (4xx but 408 and 409) or a connection that was never made counts as "no money left". Keep every one of these rules, with its test.
+- `finance_payments` never holds the code or who receives. Never log a code, a key, an amount or a message of the provider (`PaymentException` is for the screen only).
+- **No test or session calls Asaas**, not even its test environment, and none makes a payment: tests use a fake handler, `FakePayer` and `FakePaymentStore`.
 
 ## Activity calendar
 

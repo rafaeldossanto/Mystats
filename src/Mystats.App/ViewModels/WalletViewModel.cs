@@ -2,8 +2,10 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Mystats.App.Formatting;
+using Mystats.App.Infrastructure;
 using Mystats.Core.Collection;
 using Mystats.Core.Overview;
+using Mystats.Core.Payments;
 
 namespace Mystats.App.ViewModels;
 
@@ -29,8 +31,11 @@ public enum WalletTag
     /// <summary>Due within three days, or late.</summary>
     Soon,
 
-    /// <summary>Paid in the simulation.</summary>
+    /// <summary>Paid, for real or in the simulation.</summary>
     Paid,
+
+    /// <summary>Has a real payment that is not settled yet.</summary>
+    Waiting,
 }
 
 /// <summary>A card in the wallet: where it is and what it says.</summary>
@@ -82,7 +87,7 @@ public sealed partial class WalletCardItem : ObservableObject
     [ObservableProperty]
     private bool _isOn;
 
-    /// <summary>Whether the bill was paid in the simulation.</summary>
+    /// <summary>Whether the bill was paid, for real or in the simulation.</summary>
     [ObservableProperty]
     private bool _isPaid;
 
@@ -116,7 +121,7 @@ public sealed partial class WalletCardItem : ObservableObject
 /// <param name="Title">Bank and card.</param>
 /// <param name="Detail">When it is due, and whether the value is an estimate.</param>
 /// <param name="AmountText">The total (masked when values are hidden), or "Pago".</param>
-/// <param name="IsPaid">Whether it was paid in the simulation.</param>
+/// <param name="IsPaid">Whether it was paid, for real or in the simulation.</param>
 /// <param name="Look">The colors of the mark.</param>
 public sealed record WalletBillRow(string Id, string Title, string Detail, string AmountText, bool IsPaid, BankLook Look);
 
@@ -130,8 +135,10 @@ public sealed record WalletBalanceRow(string Bank, string AmountText)
 }
 
 /// <summary>
-/// The wallet of the Finance page: the credit cards and their bills in a wallet that opens. Paying is a <b>simulation</b>: it
-/// lives in this object only, is forgotten when the bills change or the app closes, and no money moves.
+/// The wallet of the Finance page: the credit cards and their bills in a wallet that opens. Without an Asaas key, paying is a
+/// <b>simulation</b>: it lives in this object only, is forgotten when the bills change or the app closes, and no money moves.
+/// With a key (<see cref="IsReal"/>) the button opens the <see cref="Sheet"/>, which pays with real money, and the simulation
+/// is gone.
 /// </summary>
 public sealed partial class WalletViewModel : ObservableObject
 {
@@ -146,7 +153,9 @@ public sealed partial class WalletViewModel : ObservableObject
 
     private readonly DisplayState _display;
     private readonly TimeProvider _time;
+    private readonly BillPaymentService? _payments;
     private readonly Dictionary<string, Payment> _paid = new(StringComparer.Ordinal);
+    private IReadOnlyList<BillPayment> _made = [];
     private IReadOnlyList<WalletCard> _cards = [];
     private IReadOnlyList<WalletAccount> _accounts = [];
     private IReadOnlyList<WalletCard> _order = [];
@@ -157,16 +166,56 @@ public sealed partial class WalletViewModel : ObservableObject
     private string? _selected;
     private bool _keepsOrder;
     private bool _painting;
+    private bool _reading;
+    private decimal? _payerBalance;
     private int _step;
 
-    /// <summary>Creates an empty wallet.</summary>
-    public WalletViewModel(DisplayState display, TimeProvider time)
+    /// <summary>Creates an empty wallet. Without <paramref name="payments"/> it only simulates.</summary>
+    public WalletViewModel(DisplayState display, TimeProvider time, BillPaymentService? payments = null)
     {
         _display = display;
         _time = time;
+        _payments = payments;
+        if (payments is not null)
+        {
+            Sheet = new PaymentSheetViewModel(payments, display, time);
+            Sheet.Updated += (_, payment) => Take(payment);
+            payments.AccountChanged += (_, _) => _ = ReadPaymentsAsync();
+            Account = payments.Account;
+        }
     }
 
-    /// <summary>Raised when a bill was paid in the simulation, for the confetti.</summary>
+    /// <summary>What pays a bill with real money, or <c>null</c> when the wallet only simulates.</summary>
+    public PaymentSheetViewModel? Sheet { get; }
+
+    /// <summary>Which account pays: none means the simulation.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsReal), nameof(IsSimulation), nameof(Notice))]
+    private PayerAccount _account;
+
+    /// <summary>Whether the button pays through Asaas.</summary>
+    public bool IsReal => Account != PayerAccount.None;
+
+    /// <summary>Whether paying is only a simulation.</summary>
+    public bool IsSimulation => !IsReal;
+
+    /// <summary>What happens to the money here, at the top of the wallet for as long as it is on screen.</summary>
+    public string Notice => Account switch
+    {
+        PayerAccount.Real => "Paga de verdade, pelo Asaas",
+        PayerAccount.Test => "Teste do Asaas: nada é pago",
+        _ => "Simulação: nada sai da conta",
+    };
+
+    /// <summary>The balance of the account that pays (masked when values are hidden).</summary>
+    [ObservableProperty]
+    private string _payerBalanceText = string.Empty;
+
+    /// <summary>Why the balance or the payments could not be read, or <c>null</c>.</summary>
+    [ObservableProperty]
+    private string? _payerProblem;
+
+    /// <summary>Raised when a bill was paid, for the confetti.</summary>
     public event EventHandler? Paid;
 
     /// <summary>The cards, in the order the bank data brings them (<see cref="WalletCardItem.Depth"/> says which is in front).</summary>
@@ -285,6 +334,7 @@ public sealed partial class WalletViewModel : ObservableObject
         }
 
         _waiting = null;
+        TakeAccount();
         IReadOnlyList<WalletCard> cards = WalletRules.Cards(overview);
         _accounts = WalletRules.Accounts(overview);
         _readAt = overview.LastSuccessAt;
@@ -304,6 +354,50 @@ public sealed partial class WalletViewModel : ObservableObject
             Items = cards.Select((card, i) => new WalletCardItem(card, i)).ToList();
             HasCards = cards.Count > 0;
             Mode = !HasCards ? WalletMode.Closed : Mode == WalletMode.Focus ? WalletMode.Fan : Mode;
+            Sheet?.CloseCommand.Execute(null);
+        }
+
+        Paint();
+    }
+
+    /// <summary>
+    /// Reads the payments made, asks Asaas about the ones not settled and reads the balance that pays. Does nothing in the
+    /// simulation.
+    /// </summary>
+    public async Task ReadPaymentsAsync()
+    {
+        TakeAccount();
+        Paint();
+        if (_payments is null || !IsReal || _reading)
+        {
+            return;
+        }
+
+        _reading = true;
+        PayerProblem = null;
+        try
+        {
+            _made = await _payments.ReadAsync();
+            Paint();
+            foreach (BillPayment payment in _made.Where(p => p is { IsPending: true, ProviderId: not null } && _cards.Any(c => IsOf(p, c))).ToList())
+            {
+                Take(await _payments.CheckAsync(payment));
+            }
+
+            _payerBalance = await _payments.BalanceAsync();
+        }
+        catch (PaymentException ex)
+        {
+            _payerBalance = null;
+            PayerProblem = ex.Message;
+        }
+        catch (Exception ex) when (DatabaseFailure.IsUnreachable(ex))
+        {
+            PayerProblem = "O banco de dados não respondeu, então não sei quais faturas já foram pagas por aqui.";
+        }
+        finally
+        {
+            _reading = false;
         }
 
         Paint();
@@ -344,14 +438,35 @@ public sealed partial class WalletViewModel : ObservableObject
 
     /// <summary>One step back (the Esc key).</summary>
     [RelayCommand]
-    private void Back() => Go(IsFocused ? WalletMode.Fan : WalletMode.Closed);
+    private void Back()
+    {
+        if (Sheet is { IsOpen: true })
+        {
+            Sheet.CloseCommand.Execute(null);
+            return;
+        }
 
-    /// <summary>Pays the bill of the card pulled out, in the simulation, or takes the payment back.</summary>
+        Go(IsFocused ? WalletMode.Fan : WalletMode.Closed);
+    }
+
+    /// <summary>
+    /// Opens the sheet that pays the bill of the card pulled out or, in the simulation, pays it or takes the payment back.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanPay))]
     private async Task PayAsync()
     {
         if (Selected is not { HasBill: true } card || IsPaying)
         {
+            return;
+        }
+
+        if (IsReal)
+        {
+            if (card.IsClosed)
+            {
+                Sheet!.Open(card, PaymentOf(card));
+            }
+
             return;
         }
 
@@ -381,13 +496,14 @@ public sealed partial class WalletViewModel : ObservableObject
     }
 
     private bool CanPay() => !IsPaying && Selected is { HasBill: true } card
-        && (_paid.ContainsKey(card.AccountId) || (_source is { } source && Funds(source) >= card.Total));
+        && (IsReal ? card.IsClosed && PaymentOf(card)?.State != PaymentState.Paid
+            : _paid.ContainsKey(card.AccountId) || (_source is { } source && Funds(source) >= card.Total));
 
     /// <summary>Adds a made-up balance big enough for every bill, or takes it away. Either way the simulation starts over.</summary>
     [RelayCommand]
     private void ToggleTestBalance()
     {
-        if (!HasCards || IsPaying || (_test is null && _source is null))
+        if (!HasCards || IsPaying || IsReal || (_test is null && _source is null))
         {
             return;
         }
@@ -413,6 +529,57 @@ public sealed partial class WalletViewModel : ObservableObject
     private WalletCard? Selected => _cards.FirstOrDefault(c => c.AccountId == _selected);
 
     private static (string, decimal, string?) Bill(WalletCard card) => (card.AccountId, card.Total, card.DueDate);
+
+    private static bool IsOf(BillPayment payment, WalletCard card) => payment.AccountId == card.AccountId && payment.DueDate == card.DueDate;
+
+    // The real payment of a card's bill, unless it took no money.
+    private BillPayment? PaymentOf(WalletCard card) => IsReal && card.IsClosed ? _made.FirstOrDefault(p => !p.AllowsAnother && IsOf(p, card)) : null;
+
+    // A key was stored or removed, or demonstration mode changed: what one side paid says nothing to the other.
+    private void TakeAccount()
+    {
+        PayerAccount account = _payments?.Account ?? PayerAccount.None;
+        if (account == Account)
+        {
+            return;
+        }
+
+        Account = account;
+        _made = [];
+        _paid.Clear();
+        _test = null;
+        _payerBalance = null;
+        _keepsOrder = false;
+        _step++;
+        Sheet?.Dismiss();
+    }
+
+    // What the sheet or the provider says about a payment.
+    private void Take(BillPayment payment)
+    {
+        BillPayment? before = _made.FirstOrDefault(p => p.Reference == payment.Reference);
+        bool isNews = payment.State == PaymentState.Paid && before?.State != PaymentState.Paid;
+        WalletCard? card = _cards.FirstOrDefault(c => IsOf(payment, c));
+        _made = [.. _made.Where(p => p.AccountId != payment.AccountId || p.DueDate != payment.DueDate), payment];
+        if (isNews && card is not null && IsFocused && _selected == card.AccountId)
+        {
+            // The card stays where it is while it is stamped, and only then goes to the end of the line.
+            _keepsOrder = true;
+            Sheet?.Dismiss();
+            Paint();
+            Paid?.Invoke(this, EventArgs.Empty);
+            Resting = PutBackAsync(card.AccountId, ++_step);
+        }
+        else
+        {
+            Paint();
+        }
+
+        if (isNews && !_reading)
+        {
+            _ = ReadPaymentsAsync();
+        }
+    }
 
     private async Task PutBackAsync(string id, int step)
     {
@@ -455,13 +622,14 @@ public sealed partial class WalletViewModel : ObservableObject
         {
             if (!_keepsOrder || _order.Count != _cards.Count)
             {
-                _order = WalletRules.Order(_cards, _paid.ToDictionary(p => p.Key, p => p.Value.At, StringComparer.Ordinal));
+                _order = WalletRules.Order(_cards, PaidAt());
             }
 
             PaintCards();
             PaintTotals();
             PaintActions();
             PaintList();
+            Sheet?.Paint();
         }
         finally
         {
@@ -471,6 +639,10 @@ public sealed partial class WalletViewModel : ObservableObject
         PayCommand.NotifyCanExecuteChanged();
     }
 
+    private Dictionary<string, DateTimeOffset> PaidAt() => IsReal
+        ? _cards.Select(PaymentOf).OfType<BillPayment>().Where(p => p.State == PaymentState.Paid).ToDictionary(p => p.AccountId, p => p.UpdatedAt, StringComparer.Ordinal)
+        : _paid.ToDictionary(p => p.Key, p => p.Value.At, StringComparer.Ordinal);
+
     private void PaintCards()
     {
         Dictionary<string, WalletCardItem> items = Items.ToDictionary(i => i.Id, StringComparer.Ordinal);
@@ -479,21 +651,21 @@ public sealed partial class WalletViewModel : ObservableObject
             WalletCard card = _order[i];
             WalletCardItem item = items[card.AccountId];
             bool on = IsFocused && _selected == card.AccountId;
-            Payment? payment = _paid.GetValueOrDefault(card.AccountId);
+            CardMark? mark = MarkOf(card);
             (double y, double scale) = Place(Mode, i, _order.Count, on);
 
             item.Y = y;
             item.Scale = scale;
             item.Depth = 40 - i;
             item.IsOn = on;
-            item.IsPaid = payment is not null;
+            item.IsPaid = mark is { Tag: WalletTag.Paid };
             item.IsReadable = Mode == WalletMode.Fan || on;
             item.IsReachable = Mode == WalletMode.Fan || on;
-            item.Tag = payment is not null ? WalletTag.Paid : card.DueDate is { } due && DaysTo(due) <= SoonDays ? WalletTag.Soon : WalletTag.Plain;
-            item.TagText = payment is not null ? "Pago" : card.DueDate is null ? "Sem fatura" : DueText(card.DueDate);
+            item.Tag = mark?.Tag ?? (card.DueDate is { } due && DaysTo(due) <= SoonDays ? WalletTag.Soon : WalletTag.Plain);
+            item.TagText = mark?.Text ?? (card.DueDate is null ? "Sem fatura" : DueText(card.DueDate));
             item.AmountText = card.HasBill ? _display.Money(card.Total) : "Zerada";
-            item.Detail = payment is not null
-                ? "Pago na simulação" + Environment.NewLine + "com " + payment.Bank
+            item.Detail = mark is not null
+                ? mark.First + Environment.NewLine + mark.Second
                 : card.DueDate is { } day
                     ? "Vence " + Short(day) + Environment.NewLine + (card.IsEstimate ? "Valor estimado" : "Fatura fechada")
                     : "Nenhuma fatura aberta";
@@ -501,13 +673,33 @@ public sealed partial class WalletViewModel : ObservableObject
         }
     }
 
+    // What a payment writes on its card, or null for a bill without one.
+    private CardMark? MarkOf(WalletCard card)
+    {
+        if (!IsReal)
+        {
+            return _paid.GetValueOrDefault(card.AccountId) is { } simulated
+                ? new CardMark(WalletTag.Paid, "Pago", "Pago na simulação", "com " + simulated.Bank, "Pago com " + simulated.Bank)
+                : null;
+        }
+
+        return PaymentOf(card) is not { } payment ? null : payment.State switch
+        {
+            PaymentState.Paid => new CardMark(WalletTag.Paid, "Pago", "Pago pelo Asaas", "em " + Moment(payment.UpdatedAt), "Pago pelo Asaas"),
+            PaymentState.NeedsApproval => new CardMark(WalletTag.Waiting, "Falta autorizar", "Autorize no app", "ou no site do Asaas", "Falta autorizar no Asaas"),
+            PaymentState.Unknown => new CardMark(WalletTag.Waiting, "Conferir", "Pagamento sem resposta", "Confira antes de repetir", "Pagamento sem resposta, confira"),
+            _ => new CardMark(WalletTag.Waiting, "Processando", "Pagamento enviado", "em " + Moment(payment.StartedAt), "Pagamento em processamento"),
+        };
+    }
+
     private void PaintTotals()
     {
-        List<WalletCard> open = _cards.Where(c => c.HasBill && !_paid.ContainsKey(c.AccountId)).ToList();
+        List<WalletCard> open = _cards.Where(c => c.HasBill && MarkOf(c) is not { Tag: WalletTag.Paid }).ToList();
         BalanceText = _display.Money(_accounts.Sum(a => Funds(a.Bank)));
         BalanceLabel = _test is null ? "Saldo nas contas" : "Saldo de teste nas contas";
         IsTestBalance = _test is not null;
-        DueLead = open.Count > 0 ? "Falta pagar " : _paid.Count > 0 ? "Tudo pago neste mês" : "Nenhuma fatura para pagar";
+        PayerBalanceText = "Asaas · " + (_payerBalance is { } balance ? _display.Money(balance) : PtBr.Missing);
+        DueLead = open.Count > 0 ? "Falta pagar " : _cards.Any(c => c.HasBill) ? "Tudo pago neste mês" : "Nenhuma fatura para pagar";
         DueAmount = open.Count > 0 ? _display.Money(open.Sum(c => c.Total)) : string.Empty;
         DueTail = open.Count > 0 ? $" em {open.Count} {(open.Count == 1 ? "fatura" : "faturas")}" : string.Empty;
 
@@ -526,15 +718,18 @@ public sealed partial class WalletViewModel : ObservableObject
             return;
         }
 
-        bool paid = _paid.ContainsKey(card.AccountId);
-        decimal missing = card.Total - (_source is null ? 0m : Funds(_source));
-        ShowsPay = card.HasBill;
-        ShowsPayer = card.HasBill && !paid && _accounts.Count > 0;
-        Info = card.HasBill ? string.Empty
+        CardMark? mark = MarkOf(card);
+        bool paid = mark is { Tag: WalletTag.Paid };
+        decimal missing = IsReal ? 0m : card.Total - (_source is null ? 0m : Funds(_source));
+        ShowsPay = IsReal ? card.IsClosed : card.HasBill;
+        ShowsPayer = IsSimulation && card.HasBill && !paid && _accounts.Count > 0;
+        Info = ShowsPay ? string.Empty
+            : card.HasBill ? "Fatura aberta: pague depois que fechar"
             : card.AvailableCredit is { } free ? "Limite livre: " + _display.Money(free)
             : "Nada para pagar";
-        PayText = paid ? "Desfazer"
+        PayText = paid ? IsReal ? "Fatura paga" : "Desfazer"
             : IsPaying ? "Confirmando…"
+            : mark is not null ? "Ver pagamento"
             : missing > 0 ? "Faltam " + _display.Money(missing)
             : "Pagar " + _display.Money(card.Total);
     }
@@ -550,20 +745,21 @@ public sealed partial class WalletViewModel : ObservableObject
         Payer = Balances.FirstOrDefault(b => b.Bank == _source);
         Bills = _order.Select(card =>
         {
-            Payment? payment = _paid.GetValueOrDefault(card.AccountId);
-            string detail = payment is not null ? "Pago com " + payment.Bank
+            CardMark? mark = MarkOf(card);
+            bool paid = mark is { Tag: WalletTag.Paid };
+            string detail = mark is not null ? mark.Line
                 : card.DueDate is null ? "Nenhuma fatura aberta"
                 : DueText(card.DueDate) + (card.IsEstimate ? " · valor estimado"
                     : card.MinimumPayment is { } minimum and > 0 ? " · mínimo " + _display.Money(minimum)
                     : string.Empty);
             return new WalletBillRow(card.AccountId, $"{card.Bank} {card.Subtitle}".Trim(), detail,
-                payment is null ? _display.Money(card.Total) : "Pago", payment is not null, BankLook.For(card.Bank));
+                paid ? "Pago" : _display.Money(card.Total), paid, BankLook.For(card.Bank));
         }).ToList();
 
-        ReadAtText = _readAt is { } at ? "Dados de " + ReadAt(at) : string.Empty;
+        ReadAtText = _readAt is { } at ? "Dados de " + Moment(at) : string.Empty;
     }
 
-    private string ReadAt(DateTimeOffset at)
+    private string Moment(DateTimeOffset at)
     {
         DateTimeOffset local = TimeZoneInfo.ConvertTime(at, _time.LocalTimeZone);
         return Short(DayKey.ToText(DateOnly.FromDateTime(local.DateTime))) + ", " + local.ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -581,7 +777,8 @@ public sealed partial class WalletViewModel : ObservableObject
         _ => "Vence " + Short(day),
     };
 
-    private static string Short(string day)
+    /// <summary>"4 dez".</summary>
+    internal static string Short(string day)
     {
         DateOnly date = DayKey.Parse(day);
         return $"{date.Day} {Month(date)}";
@@ -591,4 +788,7 @@ public sealed partial class WalletViewModel : ObservableObject
     private static string Month(DateOnly date) => date.ToString("MMM", PtBr.Culture).TrimEnd('.');
 
     private sealed record Payment(string Bank, decimal Amount, DateTimeOffset At);
+
+    // What a payment says: the mark, the two lines on the card and the line of the list.
+    private sealed record CardMark(WalletTag Tag, string Text, string First, string Second, string Line);
 }
