@@ -678,6 +678,86 @@ public sealed class UpdaterTests : IDisposable
     }
 
     [Fact]
+    public void An_installer_still_running_when_the_app_starts_is_removed_a_little_later()
+    {
+        Directory.CreateDirectory(_folder);
+        string installer = Path.Combine(_folder, "Mystats-Setup-1.0.0.exe");
+        File.WriteAllText(installer, "old");
+        using Updater updater = Create();
+        using (new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            updater.Start();
+            Assert.True(File.Exists(installer));
+        }
+
+        _time.Advance(Updater.FirstCheckAfter);
+
+        Assert.False(File.Exists(installer));
+    }
+
+    [Fact]
+    public async Task An_installer_about_to_run_is_not_removed()
+    {
+        _source.Result = Update();
+        using Updater updater = Create();
+        updater.Start();
+        await updater.CheckAsync();
+        await updater.InstallAsync();
+
+        _time.Advance(Updater.CheckEvery);
+
+        Assert.True(File.Exists(Assert.Single(_launched)));
+    }
+
+    [Fact]
+    public void Only_installers_of_earlier_versions_leave_the_downloads_folder()
+    {
+        string saved = Path.Combine(_folder, "saved");
+        Directory.CreateDirectory(Path.Combine(saved, "sub"));
+        var files = new Dictionary<string, (string? Product, string? Version)>
+        {
+            ["Mystats-Setup.exe"] = ("Mystats      ", "1.0.0   "),
+            ["Mystats-Setup (1).exe"] = ("Mystats", "1.1.0"),
+            ["Mystats-Setup (2).exe"] = ("Mystats", "1.2.0"), // the one running
+            ["Mystats-Setup (3).exe"] = ("Mystats", "1.10.0"),
+            ["Mystats-Setup-other.exe"] = ("Another product", "1.0.0"),
+            ["Mystats-Setup-unknown.exe"] = (null, null),
+            ["Mystats-Setup-odd.exe"] = ("Mystats", "beta"),
+            ["Mystats-Setup.zip"] = ("Mystats", "1.0.0"),
+            ["Another-Setup.exe"] = ("Mystats", "1.0.0"),
+            [Path.Combine("sub", "Mystats-Setup.exe")] = ("Mystats", "1.0.0"),
+        };
+        foreach (string name in files.Keys)
+        {
+            File.WriteAllText(Path.Combine(saved, name), "x");
+        }
+
+        SavedInstallers.DeleteOlderThan(saved, new Version(1, 2, 0), file => files[Path.GetRelativePath(saved, file)]);
+
+        Assert.Equal(
+            files.Keys.Except(["Mystats-Setup.exe", "Mystats-Setup (1).exe"]).Order(StringComparer.Ordinal),
+            Directory.GetFiles(saved, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(saved, f)).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void An_installer_in_use_or_a_missing_folder_stops_nothing()
+    {
+        SavedInstallers.DeleteOlderThan(Path.Combine(_folder, "missing"), new Version(1, 2, 0));
+
+        Directory.CreateDirectory(_folder);
+        string busy = Path.Combine(_folder, "Mystats-Setup (1).exe");
+        string free = Path.Combine(_folder, "Mystats-Setup (2).exe");
+        File.WriteAllText(busy, "x");
+        File.WriteAllText(free, "x");
+        using (new FileStream(busy, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            SavedInstallers.DeleteOlderThan(_folder, new Version(1, 2, 0), _ => ("Mystats", "1.0.0"));
+        }
+
+        Assert.Equal((true, false), (File.Exists(busy), File.Exists(free)));
+    }
+
+    [Fact]
     public void Starting_removes_an_installer_left_by_an_earlier_update()
     {
         Directory.CreateDirectory(_folder);

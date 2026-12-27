@@ -78,6 +78,7 @@ O resultado fica em `installer/dist/` (ignorado pelo git).
 - Só oferece a release que traz `Mystats-Setup.exe.sig` com a sua assinatura, conferida com a chave pública embutida no app. A assinatura cobre a versão, o nome do instalador e o SHA-256: assinatura de outra chave, de outra versão ou de outro arquivo faz a release ser ignorada.
 - Só baixa quando o usuário clica em "Atualizar", para uma pasta temporária, confere de novo o SHA-256 e a assinatura com o arquivo baixado e então roda o instalador com `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1`. Hash ou assinatura diferente: o arquivo é apagado e nada roda. Sem rede: nada acontece.
 - Um app compilado sem `installer/release-signing.pub` nunca procura atualizações.
+- Instaladores antigos não ficam no disco, com ou sem a chave. Ao abrir, 15 segundos depois e a cada 24 horas o app apaga a pasta temporária da atualização e, na pasta Downloads (não nas subpastas), os `Mystats-Setup*.exe` de versões **anteriores** à que está rodando. Só apaga o arquivo que diz, na informação de versão do Windows, ser do produto Mystats e de uma versão menor; o da versão atual fica.
 - O repositório é uma constante pública (`GitHubReleases.DefaultRepository`), não um segredo. Não há telemetria.
 
 ## O que o instalador faz e não faz

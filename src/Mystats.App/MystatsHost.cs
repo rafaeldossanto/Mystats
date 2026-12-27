@@ -60,7 +60,8 @@ public static class MystatsHost
             sp.GetRequiredService<TimeProvider>(),
             AppVersion.Current,
             ReleaseSigningKey.Embedded(),
-            sp.GetRequiredService<IInstallerLauncher>().Run));
+            sp.GetRequiredService<IInstallerLauncher>().Run,
+            savedInstallers: DownloadsFolder.Find()));
         services.AddSingleton<UpdateViewModel>();
         services.AddSingleton<TrayAlertSink>();
         services.AddSingleton<IAlertSink>(sp => sp.GetRequiredService<TrayAlertSink>());

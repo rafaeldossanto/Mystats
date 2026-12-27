@@ -316,7 +316,7 @@
                   <CheckBox Style="{StaticResource SwitchRow}" BorderThickness="0" IsChecked="{Binding NotificationsEnabled}" Content="Avisar quando surgir um alerta"
                             Tag="Uma notificação do Windows, sem nomes nem valores no texto." />
                   <CheckBox Style="{StaticResource SwitchRow}" IsChecked="{Binding UpdateCheckEnabled}" Content="Procurar versão nova"
-                            Tag="Pergunta ao GitHub ao abrir e a cada 24 horas. Nada é instalado sem o seu clique." />
+                            Tag="Pergunta ao GitHub ao abrir e a cada 24 horas. Nada é instalado sem o seu clique. Os instaladores de versões anteriores são apagados." />
                 </StackPanel>
               </Border>
               <Border Style="{StaticResource SettingCard}">

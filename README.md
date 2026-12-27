@@ -36,7 +36,9 @@ O app se chamava Allstats e, antes, Cockpit. Uma instalação de qualquer um dos
 
 ### Atualização automática
 
-Ao abrir e a cada 24 horas o app pergunta ao GitHub (API pública, sem conta, sem token e sem telemetria) se há uma release **publicada** mais nova. Rascunhos e pré-lançamentos são ignorados. Se houver, aparece um aviso discreto na janela; nada é baixado nem executado até você clicar em "Atualizar". Aí o instalador é baixado para uma pasta temporária, o SHA-256 dele é conferido com o da release (se não bater, o arquivo é apagado e nada roda) e só então ele roda em modo silencioso, fecha o app e abre a versão nova. Dá para desligar a checagem em Configurações. Uma versão lançada sem a chave de assinatura do dono não procura atualizações: baixe a nova pela página de releases. Detalhes e como gerar uma release: [Docs/Release.md](Docs/Release.md).
+Ao abrir e a cada 24 horas o app pergunta ao GitHub (API pública, sem conta, sem token e sem telemetria) se há uma release **publicada** mais nova. Rascunhos e pré-lançamentos são ignorados. Se houver, aparece um aviso discreto na janela; nada é baixado nem executado até você clicar em "Atualizar". Aí o instalador é baixado para uma pasta temporária, o SHA-256 dele é conferido com o da release (se não bater, o arquivo é apagado e nada roda) e só então ele roda em modo silencioso, fecha o app e abre a versão nova. Dá para desligar a checagem em Configurações. Uma versão lançada sem a chave de assinatura do dono não procura atualizações: baixe a nova pela página de releases.
+
+O instalador troca a versão no lugar, e o app apaga os instaladores que ficaram para trás: o da atualização automática e, na pasta Downloads, os `Mystats-Setup*.exe` de versões anteriores à que está rodando. Detalhes e como gerar uma release: [Docs/Release.md](Docs/Release.md).
 
 ## Requisitos
 
