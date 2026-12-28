@@ -154,3 +154,5 @@ Docs/               plano e documentação
 ## Licença
 
 [MIT](LICENSE)
+
+As marcas mostradas no calendário de assinaturas pertencem aos seus donos; a origem e a licença de cada símbolo estão em [Docs/Símbolos das assinaturas.md](Docs/S%C3%ADmbolos%20das%20assinaturas.md).

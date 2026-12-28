@@ -256,7 +256,7 @@
                   </Button>
                   <StackPanel>
                     <TextBlock Text="Corrigir gastos" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
-                    <TextBlock Text="Troque a categoria de um estabelecimento ou marque uma cobrança anual. O Mystats lembra nas próximas."
+                    <TextBlock Text="Troque a categoria de um estabelecimento, marque uma cobrança anual ou diga o que é assinatura. O Mystats lembra nas próximas."
                                Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,12,0" />
                   </StackPanel>
                 </DockPanel>
@@ -278,6 +278,20 @@
                     </StackPanel>
                     <CheckBox Grid.Column="2" Content="Cobrança anual" IsChecked="{Binding IsAnnual}" VerticalAlignment="Bottom" Margin="0,0,12,8" />
                     <Button Grid.Column="3" Content="Salvar" Style="{StaticResource AccentButton}" Command="{Binding SaveCommand}" VerticalAlignment="Bottom" />
+                  </Grid>
+                  <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="2*" />
+                      <ColumnDefinition Width="3*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,12,0">
+                      <TextBlock Text="Assinatura" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                      <ComboBox ItemsSource="{Binding SubscriptionChoices}" SelectedItem="{Binding SelectedSubscription}" DisplayMemberPath="Text" AutomationProperties.Name="Assinatura" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Visibility="{Binding HasName, Converter={StaticResource BoolVisible}}">
+                      <TextBlock Text="Nome da assinatura (opcional)" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                      <TextBox Text="{Binding SubscriptionName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" AutomationProperties.Name="Nome da assinatura" />
+                    </StackPanel>
                   </Grid>
                   <TextBlock Text="{Binding Message}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"
                              Visibility="{Binding Message, Converter={StaticResource TextVisible}}" />

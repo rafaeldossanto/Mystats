@@ -17,6 +17,9 @@ public enum ActivityMetric
 
     /// <summary>Both at once: each square split diagonally, tokens on the top left, spending on the bottom right.</summary>
     Both,
+
+    /// <summary>The subscriptions, on a calendar of their own: a month per sheet (<see cref="SubscriptionsViewModel"/>).</summary>
+    Subscriptions,
 }
 
 /// <summary>One square of the calendar.</summary>
@@ -63,10 +66,22 @@ public sealed partial class ActivityViewModel : ObservableObject
     private bool _again;
 
     /// <summary>Creates the calendar and reloads it whenever the AI or the finance area is read.</summary>
-    public ActivityViewModel(IActivityQuery query, DisplayState display, AiViewModel ai, FinanceViewModel finance)
+    public ActivityViewModel(IActivityQuery query, DisplayState display, AiViewModel ai, FinanceViewModel finance, SubscriptionsViewModel? subscriptions = null)
     {
         _query = query;
         _display = display;
+        Subscriptions = subscriptions;
+        if (subscriptions is not null)
+        {
+            subscriptions.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SubscriptionsViewModel.Summary) && IsSubscriptions)
+                {
+                    Summary = subscriptions.Summary;
+                }
+            };
+        }
+
         ai.Refreshed += (_, _) => _ = RefreshAsync();
         finance.Refreshed += (_, _) => _ = RefreshAsync();
         display.PropertyChanged += (_, e) =>
@@ -78,9 +93,12 @@ public sealed partial class ActivityViewModel : ObservableObject
         };
     }
 
+    /// <summary>The calendar of the subscriptions (<c>null</c> in tests that do not need it).</summary>
+    public SubscriptionsViewModel? Subscriptions { get; }
+
     /// <summary>The metric shown.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsTokens), nameof(IsSpending), nameof(IsBoth))]
+    [NotifyPropertyChangedFor(nameof(IsTokens), nameof(IsSpending), nameof(IsBoth), nameof(IsSubscriptions), nameof(ShowsYear))]
     private ActivityMetric _metric = ActivityMetric.Tokens;
 
     /// <summary>The columns of the calendar, oldest first.</summary>
@@ -105,6 +123,7 @@ public sealed partial class ActivityViewModel : ObservableObject
 
     /// <summary>Whether the calendar is hidden because money values are hidden.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsYear))]
     private bool _isMasked;
 
     /// <summary>Whether tokens are shown (the token icon is selected).</summary>
@@ -145,6 +164,22 @@ public sealed partial class ActivityViewModel : ObservableObject
             }
         }
     }
+
+    /// <summary>Whether the subscriptions are shown (the calendar icon is selected).</summary>
+    public bool IsSubscriptions
+    {
+        get => Metric == ActivityMetric.Subscriptions;
+        set
+        {
+            if (value)
+            {
+                Metric = ActivityMetric.Subscriptions;
+            }
+        }
+    }
+
+    /// <summary>Whether the squares of the year are on screen: not hidden, and not the subscriptions instead.</summary>
+    public bool ShowsYear => !IsMasked && !IsSubscriptions;
 
     partial void OnMetricChanged(ActivityMetric value) => Project();
 
@@ -189,6 +224,15 @@ public sealed partial class ActivityViewModel : ObservableObject
         }
 
         ActivityMetric metric = Metric;
+        if (metric == ActivityMetric.Subscriptions)
+        {
+            // It shows the names and icons and masks its own amounts.
+            IsMasked = false;
+            HasData = true;
+            Summary = Subscriptions?.Summary ?? string.Empty;
+            return;
+        }
+
         bool hide = _display.HideValues;
         IsMasked = hide && metric != ActivityMetric.Tokens;
         HasData = true;

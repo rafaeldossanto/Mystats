@@ -67,13 +67,34 @@ public sealed class PayeeRulesViewModelTests
     }
 
     [Fact]
+    public async Task A_payee_can_be_said_to_be_a_subscription_with_a_name()
+    {
+        (FakePayeeRuleEditor editor, PayeeRulesViewModel rules) = await OpenAsync();
+        rules.SelectedPayee = rules.Payees[1];
+        Assert.False(rules.HasName);
+        rules.SelectedSubscription = rules.SubscriptionChoices[1];
+        Assert.True(rules.HasName);
+        rules.SubscriptionName = " Internet ";
+        await rules.SaveCommand.ExecuteAsync(null);
+        Assert.Equal([new PayeeRule("PROVEDOR EXEMPLO 14/11", null, false, true, "Internet")], editor.Rules);
+        Assert.Equal("Assinatura Internet", Assert.Single(rules.Rules).Detail);
+
+        rules.SelectedPayee = rules.Payees[1];
+        Assert.Equal("Internet", rules.SubscriptionName);
+        rules.SelectedSubscription = rules.SubscriptionChoices[2];
+        await rules.SaveCommand.ExecuteAsync(null);
+        Assert.Equal([new PayeeRule("PROVEDOR EXEMPLO 14/11", null, false, false)], editor.Rules);
+        Assert.Equal("não é assinatura", Assert.Single(rules.Rules).Detail);
+    }
+
+    [Fact]
     public async Task Saying_nothing_is_not_stored_and_a_failure_shows_no_data()
     {
         (FakePayeeRuleEditor editor, PayeeRulesViewModel rules) = await OpenAsync();
         rules.SelectedPayee = rules.Payees[0];
         await rules.SaveCommand.ExecuteAsync(null);
         Assert.Empty(editor.Rules);
-        Assert.Equal("Escolha uma categoria ou marque como anual.", rules.Message);
+        Assert.Equal("Escolha uma categoria, marque como anual ou diga se é assinatura.", rules.Message);
 
         editor.Failure = new InvalidOperationException("mongodb://host.example.com");
         rules.IsAnnual = true;

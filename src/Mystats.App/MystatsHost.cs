@@ -72,6 +72,7 @@ public static class MystatsHost
         services.AddSingleton<SitesViewModel>();
         services.AddSingleton<HealthViewModel>();
         services.AddSingleton<AlertsViewModel>();
+        services.AddSingleton<SubscriptionsViewModel>();
         services.AddSingleton<ActivityViewModel>();
         services.AddSingleton<AgendaViewModel>();
         services.AddSingleton<OverviewViewModel>();

@@ -153,5 +153,29 @@ public class ActivityViewModelTests
     {
         Assert.Equal(expected, ActivityViewModel.Change(last, previous));
     }
-}
 
+    [Fact]
+    public async Task The_subscriptions_take_the_place_of_the_year()
+    {
+        var h = new Harness();
+        var finance = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), new PayeeRulesViewModel(new FakePayeeRuleEditor()), h.Context);
+        var ai = new AiViewModel(new FakeQuery<AiOverview>(Samples.Ai()), h.Context);
+        var subscriptions = new SubscriptionsViewModel(new FakeSubscriptionQuery(FakeSubscriptionQuery.Sample()), h.Display, finance, h.Time);
+        var activity = new ActivityViewModel(new FakeActivityQuery(Sample(DayKey.Today(h.Time))), h.Display, ai, finance, subscriptions);
+        await finance.RefreshAsync();
+        Assert.True(activity.ShowsYear);
+
+        activity.IsSubscriptions = true;
+
+        Assert.False(activity.ShowsYear);
+        Assert.Equal(subscriptions.Summary, activity.Summary);
+
+        // They mask their own amounts, so the calendar stays; the summary follows.
+        h.Display.HideValues = true;
+        Assert.False(activity.IsMasked);
+        Assert.Contains(PtBr.Mask, activity.Summary);
+
+        activity.IsSpending = true;
+        Assert.True(activity.IsMasked);
+    }
+}
