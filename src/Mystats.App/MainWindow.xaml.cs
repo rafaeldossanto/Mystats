@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using Mystats.App.Controls;
 using Mystats.App.Infrastructure;
 using Mystats.App.ViewModels;
 using Mystats.Core.Config;
@@ -24,9 +25,9 @@ public partial class MainWindow : Window
     private const uint WtncaNoDrawCaption = 0x1;
     private const uint WtncaNoDrawIcon = 0x2;
 
-    // COLORREF is 0x00BBGGRR: the frame colour (BgColor, #0E1522) for the title bar and a lighter blue (#1C2536) for the border.
-    private const int CaptionColor = 0x0022150E;
-    private const int BorderColor = 0x0036251C;
+    // COLORREF is 0x00BBGGRR: the dark of the page (BgColor, #0D0A08) for the title bar and a lighter one (#29241F) for the border.
+    private const int CaptionColor = 0x00080A0D;
+    private const int BorderColor = 0x001F2429;
 
     private static readonly TimeSpan ZoomBadgeTime = TimeSpan.FromSeconds(1.2);
     private static readonly TimeSpan ZoomSaveDelay = TimeSpan.FromSeconds(0.8);
@@ -48,6 +49,23 @@ public partial class MainWindow : Window
         _app = app;
         Icon = AppIcon.CreateImage();
         SourceInitialized += (_, _) => StyleFrame();
+
+        // The light follows the open page; on the overview, the card in the middle.
+        shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.SelectedNav))
+            {
+                ShineOn(shell);
+            }
+        };
+        shell.Overview.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(OverviewViewModel.Picked))
+            {
+                ShineOn(shell);
+            }
+        };
+        ShineOn(shell);
 
         _zoomBadgeTimer = new DispatcherTimer { Interval = ZoomBadgeTime };
         _zoomBadgeTimer.Tick += (_, _) =>
@@ -104,7 +122,10 @@ public partial class MainWindow : Window
         base.OnPreviewMouseWheel(e);
     }
 
-    /// <summary>Ctrl + "+" zooms in, Ctrl + "-" zooms out and Ctrl + "0" goes back to 100%, as in a web browser.</summary>
+    /// <summary>
+    /// Ctrl + "+" zooms in, Ctrl + "-" zooms out and Ctrl + "0" goes back to 100%, as in a web browser. Ctrl + B narrows the side
+    /// menu or opens it.
+    /// </summary>
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
@@ -123,9 +144,23 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 return;
             }
+
+            if (e.Key == Key.B && DataContext is ShellViewModel { Phase: AppPhase.Ready } shell)
+            {
+                shell.ToggleMenuCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
         }
 
         base.OnPreviewKeyDown(e);
+    }
+
+    // The magnifier of the narrow menu opens it with the search field ready to type.
+    private void OnSearchClick(object sender, RoutedEventArgs e)
+    {
+        ((ShellViewModel)DataContext).ToggleMenuCommand.Execute(null);
+        Dispatcher.BeginInvoke(() => SiteSearch.Focus(), DispatcherPriority.Input);
     }
 
     // A button marked "close" in the notifications panel (open an area) also closes the panel.
@@ -136,6 +171,9 @@ public partial class MainWindow : Window
             NotificationsPopup.IsOpen = false;
         }
     }
+
+    private static void ShineOn(ShellViewModel shell) =>
+        AreaLight.Current.Key = AreaLook.KeyOf(shell.SelectedNav is { Page: AppPage.Overview } ? shell.Overview.Picked : shell.SelectedNav);
 
     private void ChangeZoom(double zoom)
     {

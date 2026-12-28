@@ -83,7 +83,11 @@ public class AreaViewModelTests
         Assert.Equal("+20% vs. mês anterior", vm.SpendingDeltaText);
         Assert.Equal(Tone.Warning, vm.SpendingDeltaTone);
         Assert.Contains("vence 05/12 (em 3 dias)", vm.UpcomingBills[0].DueText);
-        Assert.Equal("Sem categoria", vm.CategoryChart.Labels[1]);
+        Assert.Equal("Sem categoria", vm.Categories[1].Name);
+        // Both months on one scale: 500 is the largest value shown.
+        Assert.Equal([(1, 0.8), (0.2, 0)], vm.Categories.Select(c => (c.Share, c.PreviousShare)));
+        Assert.Same(vm.CardLines[0], vm.FirstLine);
+        Assert.Same(vm.CardLines[1], vm.SecondLine);
         Assert.Single(vm.TopExpenses);
         Assert.Equal(6, vm.CardLines.Count);
         Assert.NotEmpty(vm.CardSpark);
@@ -292,6 +296,14 @@ public class AreaViewModelTests
     }
 
     [Fact]
+    public async Task A_site_is_its_initials_in_the_narrow_menu()
+    {
+        (SitesViewModel vm, _) = await SitesPage(Site("a", "Painel de clientes"), Site("b", "portfólio"), Site("c", "B"));
+
+        Assert.Equal(["PC", "PO", "B"], vm.VisibleSites.OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => s.Initials));
+    }
+
+    [Fact]
     public async Task The_site_list_puts_problems_first_and_opens_none()
     {
         (SitesViewModel vm, _) = await SitesPage(Site("ok", "Ok"), Site("cert", "Cert", certificateDays: 5), Site("down", "Down", up: false), Site("ok2", "Ok 2"));
@@ -301,6 +313,8 @@ public class AreaViewModelTests
         Assert.Equal(("Sites", "4 sites"), (vm.PageTitle, vm.PageSubtitle));
         Assert.Equal(["fora do ar", "cert. 5 dias", "120 ms", "120 ms"], vm.VisibleSites.Select(s => s.RowNote));
         Assert.Equal([Tone.Bad, Tone.Warning, Tone.Neutral, Tone.Neutral], vm.VisibleSites.Select(s => s.RowNoteTone));
+        Assert.Equal([SiteState.Down, Tone.Warning, SiteState.Up, SiteState.Up], vm.VisibleSites.Select(s => s.Mark));
+        Assert.Equal([Tone.Neutral, Tone.Bad, Tone.Warning], vm.Filters.Select(f => f.Mark));
         Assert.Equal("ok.example.com", vm.VisibleSites[2].Host);
         Assert.EndsWith("· HTTP 200", vm.VisibleSites[2].LastCheckText, StringComparison.Ordinal);
         Assert.EndsWith("· sem resposta", vm.VisibleSites[0].LastCheckText, StringComparison.Ordinal);

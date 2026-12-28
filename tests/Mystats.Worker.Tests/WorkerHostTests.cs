@@ -157,15 +157,27 @@ public sealed class WorkerHostTests(MongoFixture mongo) : IDisposable
         PayeeRule rule = Assert.Single(await host.Services.GetRequiredService<IPayeeRuleRepository>().GetAllAsync(Ct));
         Assert.Equal(("Internet", true), (rule.Category, rule.Annual));
 
+        // The name comes in the second line, and the other options leave it as it is.
+        Assert.Equal(0, await Run("provedor exemplo\nInternet de Casa", "set", "--subscription"));
+        Assert.Equal(0, await Run("provedor exemplo", "set", "--category", "internet"));
+        rule = Assert.Single(await host.Services.GetRequiredService<IPayeeRuleRepository>().GetAllAsync(Ct));
+        Assert.Equal((true, "Internet de Casa", true), (rule.Subscription, rule.Name, rule.Annual));
+        Assert.Equal(0, await Run("provedor exemplo", "set", "--not-subscription"));
+        rule = Assert.Single(await host.Services.GetRequiredService<IPayeeRuleRepository>().GetAllAsync(Ct));
+        Assert.Equal((false, null), (rule.Subscription, rule.Name));
+
         Assert.Equal(0, await Run("provedor exemplo", "remove"));
         Assert.Equal(1, await Run("provedor exemplo", "remove"));
         Assert.DoesNotContain("provedor", output.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("casa", output.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
     [InlineData("remove")]
     [InlineData("set", "--annual")]
     [InlineData("set", "--category", "Mercado", "--annual")]
+    [InlineData("set", "--subscription")]
+    [InlineData("set", "--not-subscription", "--category", "Mercado")]
     public void The_payee_rule_options_are_understood(params string[] options) => Assert.NotNull(PayeeRuleCommand.Parse(options));
 
     [Theory]
@@ -174,6 +186,8 @@ public sealed class WorkerHostTests(MongoFixture mongo) : IDisposable
     [InlineData("remove", "--annual")]
     [InlineData("set", "--category")]
     [InlineData("set", "--category", "Nada disso")]
+    [InlineData("set", "--subscription", "--not-subscription")]
+    [InlineData("set", "--subscription", "Internet")]
     public void A_wrong_payee_rule_option_is_refused(params string[] options) => Assert.Null(PayeeRuleCommand.Parse(options));
 
     [Fact]

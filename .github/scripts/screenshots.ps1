@@ -57,7 +57,7 @@ while ($true) {
     $nav = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $listCond)
     if ($nav) {
         $items = $nav.FindAll([System.Windows.Automation.TreeScope]::Children, $itemCond)
-        if ($items.Count -ge 5 -and -not $nav.Current.IsOffscreen) { break }
+        if ($items.Count -ge 6 -and -not $nav.Current.IsOffscreen) { break }
     }
     if ((Get-Date) -gt $deadline) {
         Save-Window $handle 'timeout'
@@ -68,7 +68,7 @@ while ($true) {
 Start-Sleep -Seconds 8   # first load and charts
 
 # The pages of the panel; Sites (4) is a space of its own, at the end.
-$names = @('1-visao-geral', '2-financas', '3-ia', '5-saude', '6-configuracoes')
+$names = @('1-visao-geral', '2-financas', '3-ia', '5-saude', '6-calendario', '7-configuracoes')
 for ($i = 0; $i -lt $names.Count; $i++) {
     $pattern = $items[$i].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
     $pattern.Select()

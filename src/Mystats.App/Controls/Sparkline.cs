@@ -17,7 +17,7 @@ public sealed class Sparkline : FrameworkElement
     /// <summary>The line color.</summary>
     public static readonly DependencyProperty StrokeProperty = DependencyProperty.Register(
         nameof(Stroke), typeof(Color), typeof(Sparkline),
-        new FrameworkPropertyMetadata(Color.FromRgb(0x3D, 0x5A, 0xFE), FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(Color.FromRgb(0xE0, 0x76, 0x3A), FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>The values, oldest first.</summary>
     public IReadOnlyList<double>? Values

@@ -16,8 +16,8 @@
       <Grid.RenderTransform>
         <ScaleTransform x:Name="Pop" />
       </Grid.RenderTransform>
-      <Ellipse Fill="{StaticResource SuccessBrush}" />
-      <Path Data="M 5,9.4 L 7.9,12.2 L 13.2,6.4" Stroke="White" StrokeThickness="2"
+      <Ellipse Fill="{StaticResource GoodBrush}" />
+      <Path Data="M 5,9.4 L 7.9,12.2 L 13.2,6.4" Stroke="{StaticResource InkBrush}" StrokeThickness="2"
             StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
     </Grid>
   </Grid>

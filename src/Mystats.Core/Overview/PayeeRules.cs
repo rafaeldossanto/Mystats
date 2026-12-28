@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Mystats.Core.Overview;
 
@@ -10,10 +11,15 @@ namespace Mystats.Core.Overview;
 /// <param name="Payee">The payee as the owner picked it: a merchant, or a description when there is no merchant.</param>
 /// <param name="Category">The right category, by its provider name (<see cref="FinanceCategories.KnownLabels"/>), or <c>null</c> to keep the provider's.</param>
 /// <param name="Annual">Whether it charges once a year.</param>
-public sealed record PayeeRule(string Payee, string? Category, bool Annual)
+/// <param name="Subscription">Whether it is a subscription, or <c>null</c> to let <see cref="SubscriptionRules"/> tell.</param>
+/// <param name="Name">What the owner calls the subscription, or <c>null</c> to use the service's name or the bank's text.</param>
+public sealed record PayeeRule(string Payee, string? Category, bool Annual, bool? Subscription = null, string? Name = null)
 {
     /// <summary>What this payee's transactions have in common (<see cref="Payees.Key"/>).</summary>
     public string Key { get; } = Payees.Key(Payee);
+
+    /// <summary>Whether it changes nothing, and so is not worth keeping. A name alone names nothing.</summary>
+    public bool SaysNothing => Category is null && !Annual && Subscription is null;
 }
 
 /// <summary>A payee of the last months, for the owner to pick one.</summary>
@@ -42,8 +48,45 @@ public interface IPayeeRuleEditor
 }
 
 /// <summary>Telling payees apart by the text the bank wrote.</summary>
-public static class Payees
+public static partial class Payees
 {
+    /// <summary>
+    /// A payee without what the bank writes around it: "PIX QR CODE DINAMICO - DES CLUBE EXEMPLO 14/11 - DOCTO: 123" is
+    /// "Clube Exemplo". The text as it came when nothing else is left.
+    /// </summary>
+    public static string ShortName(string label)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        string text = Spaces().Replace(label, " ").Trim();
+        string name = Around().Replace(Tail().Replace(text, ""), "").Trim(' ', '-', '*', ':', '.');
+        if (Key(name).Length == 0)
+        {
+            return text;
+        }
+
+        // The dot of "S.A." went with the trimming.
+        name = name.EndsWith("S.A", StringComparison.OrdinalIgnoreCase) ? name + "." : name;
+        if (name.Any(char.IsLower))
+        {
+            return name;
+        }
+
+        CultureInfo culture = CultureInfo.GetCultureInfo("pt-BR");
+        return Links().Replace(culture.TextInfo.ToTitleCase(name.ToLower(culture)), m => m.Value.ToLower(culture));
+    }
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
+
+    [GeneratedRegex(@"^(?:(?:compra(?: no| com)?(?: cart[aã]o)?(?: de)?(?: cr[eé]dito| d[eé]bito)?(?: visa| elo| master(?:card)?)?|pix(?: qr ?code)?(?: din[aâ]mico| est[aá]tico| autom[aá]tico| enviado)?|pagamento(?: de)?(?: boleto)?|boleto|d[eé]bito autom[aá]tico|assinatura|des|dl|pag|mp|pg)\b[\s*:.-]*)+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Around();
+
+    [GeneratedRegex(@"\s*(?:-\s*)?\bdocto\b.*$|(?:\s+\d{1,2}/\d{1,2}(?:/\d{2,4})?|\s+\d{3,})+(?=\s*(?:$|-\s*docto\b)).*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Tail();
+
+    [GeneratedRegex(@"(?<= )(?:De|Da|Do|Das|Dos|E)(?= )")]
+    private static partial Regex Links();
+
     /// <summary>
     /// The key two charges share when they went to the same payee: the text folded (case and accents ignored) without digits
     /// or punctuation, so "NETFLIX.COM 12/03" and "Netflix.com 14/04" are one payee. Empty when it has no letters.

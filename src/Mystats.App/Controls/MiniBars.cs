@@ -22,7 +22,7 @@ public sealed class MiniBars : FrameworkElement
     /// <summary>The bar color.</summary>
     public static readonly DependencyProperty StrokeProperty = DependencyProperty.Register(
         nameof(Stroke), typeof(Color), typeof(MiniBars),
-        new FrameworkPropertyMetadata(Color.FromRgb(0x5B, 0x7B, 0xFF), FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(Color.FromRgb(0xE0, 0x76, 0x3A), FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>The values, oldest first.</summary>
     public IReadOnlyList<double>? Values

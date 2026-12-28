@@ -17,6 +17,7 @@ namespace Mystats.App.ViewModels;
 /// <param name="Series30Days">The last 30 days (hidden by the view while values are hidden).</param>
 /// <param name="Spark">The 30 days as a small line (empty while values are hidden).</param>
 /// <param name="IsSelected">Whether this metric is the one drawn in the 30-day chart.</param>
+/// <param name="IsCount">Whether it adds up over the day (steps), and so is drawn as bars from zero, not as a line (weight).</param>
 public sealed record HealthMetricBlock(
     HealthMetric Metric,
     string Name,
@@ -26,7 +27,8 @@ public sealed record HealthMetricBlock(
     string Average30Text,
     ChartModel Series30Days,
     IReadOnlyList<double> Spark,
-    bool IsSelected);
+    bool IsSelected,
+    bool IsCount);
 
 /// <summary>One stage of last night's sleep: a slice of the bar and a line of the legend.</summary>
 /// <param name="Name">"Profundo", "Leve", "REM", "Acordado".</param>
@@ -316,12 +318,19 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
             new CardLine("Peso", Display.Health(HealthMetric.Weight, Value(HealthMetric.Weight))),
         ];
 
-        // The strip: steps over the last 30 days (health values, so nothing is drawn while values are hidden).
+        Figures =
+        [
+            new Kpi("Sono da última noite", LastNightText, string.Empty),
+            new Kpi("FC de repouso", Display.Health(HealthMetric.RestingHeartRate, resting?.Value), string.Empty),
+            new Kpi("VFC", Display.Health(HealthMetric.HeartRateVariability, Value(HealthMetric.HeartRateVariability)), string.Empty),
+        ];
+
+        // The card: steps over the last 30 days (health values, so nothing is drawn while values are hidden).
         CardSpark = Display.HideValues || steps is null ? [] : steps.Series30Days.Where(p => p.Value.HasValue).Select(p => p.Value!.Value).ToList();
         CardTrend = steps?.Average30Days is { } month ? "média 30 d: " + Display.Health(HealthMetric.Steps, month) : string.Empty;
         CardTrendTone = Tone.Neutral;
 
-        // The sleep tile: last night, against the 7 nights before, and the last 30 nights.
+        // The sleep card: last night, against the 7 nights before, and the last 30 nights.
         HealthMetricOverview? sleepMetric = overview.Metrics.FirstOrDefault(m => m.Metric == HealthMetric.SleepMinutes);
         Sleep.CardHeadline = LastNightText;
         Sleep.CardCaption = overview.LastNightSleep is { } lastNight ? "noite de " + PtBr.ShortDay(lastNight.Day) : "última noite";
@@ -339,6 +348,12 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
             Sleep.CardTrend = string.Empty;
             Sleep.CardTrendTone = Tone.Neutral;
         }
+
+        Sleep.CardLines =
+        [
+            new CardLine("Eficiência", SleepEfficiencyText),
+            new CardLine("Débito em 7 noites", SleepDebtText, SleepDebtTone),
+        ];
 
         double? Value(HealthMetric metric) => overview.Metrics.FirstOrDefault(m => m.Metric == metric)?.Value;
     }
@@ -363,9 +378,14 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
         new ChartModel(
             m.Series30Days.Select(p => PtBr.ShortDay(p.Day)).ToList(),
             [new ChartSeries(HealthFormat.Name(m.Metric), m.Series30Days.Select(p => p.Value).ToList(), Palette.Health)],
-            v => HealthFormat.Value(m.Metric, v)),
+            v => HealthFormat.Value(m.Metric, v),
+            ZeroBased: AddsUp(m.Metric)),
         Display.HideValues ? [] : m.Series30Days.Where(p => p.Value.HasValue).Select(p => p.Value!.Value).ToList(),
-        m.Metric == _selected);
+        m.Metric == _selected,
+        AddsUp(m.Metric));
+
+    private static bool AddsUp(HealthMetric metric) =>
+        metric is HealthMetric.Steps or HealthMetric.Distance or HealthMetric.ActiveZoneMinutes or HealthMetric.SleepMinutes;
 
     private void ProjectSleep(HealthOverview overview)
     {
@@ -487,10 +507,10 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
     {
         (string Name, int? Minutes, string Color)[] parts =
         [
-            ("Profundo", night.DeepMinutes, "#3D5AFE"),
-            ("Leve", night.LightMinutes, "#93A5FF"),
-            ("REM", night.RemMinutes, "#C084FC"),
-            ("Acordado", night.AwakeMinutes, "#FBBF24"),
+            ("Profundo", night.DeepMinutes, "#E2596D"),
+            ("Leve", night.LightMinutes, "#70343B"),
+            ("REM", night.RemMinutes, "#A8455A"),
+            ("Acordado", night.AwakeMinutes, "#A4978B"),
         ];
         double total = parts.Sum(p => p.Minutes ?? 0);
         return total <= 0

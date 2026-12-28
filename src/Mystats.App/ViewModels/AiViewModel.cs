@@ -164,7 +164,7 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
         DateTimeOffset now = Time.GetUtcNow();
         HasData = overview.Providers.Count > 0 || overview.Total.TokensToday > 0;
         TokensTodayText = PtBr.Tokens(overview.Total.TokensToday);
-        TotalChart = TokensChart("Tokens", overview.Total.Last7Days);
+        TotalChart = TokensChart("Tokens", overview.Total.Last7Days, Palette.At(0));
         Providers = overview.Providers.Select(p => Block(p, now)).ToList();
         Limits = Providers
             .SelectMany(p => new[] { new AiLimit($"{p.Name}, 5 horas", p.FiveHour), new AiLimit($"{p.Name}, semana", p.Weekly) })
@@ -240,7 +240,7 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
                 overview.Providers.Select((p, i) => new ChartSeries(
                     ProviderName(p.Provider),
                     Align(month, p.Last30Days).Select(v => (double?)v).ToList(),
-                    Palette.At(i))).ToList(),
+                    Palette.Of(p.Provider, i))).ToList(),
                 v => PtBr.Compact(v),
                 v => PtBr.Tokens((long)Math.Round(v)));
 
@@ -254,7 +254,7 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
             double share = monthTotal > 0 ? (double)sum / monthTotal : 0;
             return new AiUsageRow(
                 ProviderName(p.Provider),
-                Palette.At(i),
+                Palette.Of(p.Provider, i),
                 PtBr.Tokens(p.TokensToday),
                 PtBr.Tokens(days.TakeLast(7).Sum(d => d.Value)),
                 PtBr.Tokens(sum),
@@ -266,6 +266,7 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
         }).ToList();
 
         Summary = month.Count == 0 ? [] : Stats(month);
+        Figures = Summary.Skip(1).ToList();
     }
 
     /// <summary>The summary strip: today, the last 7 and 30 days, the best day and the days in use.</summary>
@@ -290,7 +291,7 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
 
         return
         [
-            new Kpi("Hoje", PtBr.Tokens(today), todayCaption, Bars: month.TakeLast(14).Select(d => (double)d.Value).ToList()),
+            new Kpi("Hoje", PtBr.Tokens(today), todayCaption),
             new Kpi("Últimos 7 dias", PtBr.Tokens(weekSum), PtBr.Tokens(weekSum / 7) + " por dia"),
             new Kpi("Últimos 30 dias", PtBr.Tokens(monthSum), PtBr.Tokens(monthSum / Math.Max(1, month.Count)) + " por dia"),
             new Kpi("Maior dia", peak is null ? PtBr.Missing : PtBr.Tokens(peak.Value), peak is null ? "nos últimos 30 dias" : PtBr.ShortDay(peak.Day)),
@@ -338,7 +339,7 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
         return new AiProviderBlock(
             ProviderName(p.Provider),
             PtBr.Tokens(p.TokensToday),
-            TokensChart(ProviderName(p.Provider), p.Last7Days),
+            TokensChart(ProviderName(p.Provider), p.Last7Days, Palette.Of(p.Provider, 0)),
             Meter("5 horas", p.FiveHourPercent, p.FiveHourResetsAt, now),
             Meter("Semana", p.WeeklyPercent, p.WeeklyResetsAt, now),
             p.FiveHourTokens is { } five ? PtBr.Tokens(five) : PtBr.Missing,
@@ -358,9 +359,9 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
             : new LimitMeter(label, null, PtBr.Missing, "sem leitura do limite", Tone.Neutral, 0);
     }
 
-    private static ChartModel TokensChart(string name, IReadOnlyList<DailyPoint<long>> points) => new(
+    private static ChartModel TokensChart(string name, IReadOnlyList<DailyPoint<long>> points, string color) => new(
         points.Select(p => PtBr.ShortDay(p.Day)).ToList(),
-        [new ChartSeries(name, points.Select(p => (double?)p.Value).ToList(), Palette.At(0))],
+        [new ChartSeries(name, points.Select(p => (double?)p.Value).ToList(), color)],
         v => PtBr.Compact(v));
 
     /// <summary>The display name of a provider id.</summary>

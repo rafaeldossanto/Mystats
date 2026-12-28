@@ -12,7 +12,7 @@ namespace Mystats.App.ViewModels;
 /// <summary>What the wallet is doing.</summary>
 public enum WalletMode
 {
-    /// <summary>Closed, with the list of bills under it.</summary>
+    /// <summary>Closed, right above the list of bills.</summary>
     Closed,
 
     /// <summary>Open, with every card fanned out.</summary>
@@ -228,14 +228,15 @@ public sealed partial class WalletViewModel : ObservableObject
 
     /// <summary>What the wallet is doing.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsClosed), nameof(IsFocused), nameof(WalletY), nameof(WalletScale), nameof(DrawerY), nameof(WalletAction))]
+    [NotifyPropertyChangedFor(nameof(IsClosed), nameof(IsFocused), nameof(WalletY), nameof(WalletScale), nameof(StageHeight), nameof(WalletAction))]
     private WalletMode _mode;
 
     /// <summary>The month of the first bill.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DueNote))]
     private string _monthText = string.Empty;
 
-    /// <summary>What the big number is.</summary>
+    /// <summary>What <see cref="BalanceText"/> is.</summary>
     [ObservableProperty]
     private string _balanceLabel = string.Empty;
 
@@ -243,16 +244,19 @@ public sealed partial class WalletViewModel : ObservableObject
     [ObservableProperty]
     private string _balanceText = PtBr.Missing;
 
-    /// <summary>The line under the big number, up to the amount.</summary>
+    /// <summary>What there is to pay, up to the amount.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DueCaption), nameof(DueHeadline), nameof(DueNote))]
     private string _dueLead = string.Empty;
 
     /// <summary>What is left to pay (masked when values are hidden), or an empty text.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DueCaption), nameof(DueHeadline), nameof(DueNote))]
     private string _dueAmount = string.Empty;
 
     /// <summary>The rest of the line.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DueNote))]
     private string _dueTail = string.Empty;
 
     /// <summary>The list of bills, in the order of the wallet.</summary>
@@ -295,7 +299,16 @@ public sealed partial class WalletViewModel : ObservableObject
     [ObservableProperty]
     private bool _isPaying;
 
-    /// <summary>Whether the wallet is closed, with the list open.</summary>
+    /// <summary>What the big number of the wallet is.</summary>
+    public string DueCaption => DueAmount.Length > 0 ? DueLead.Trim() : "Faturas";
+
+    /// <summary>The big number: what is left to pay or, with nothing left, that in words.</summary>
+    public string DueHeadline => DueAmount.Length > 0 ? DueAmount : _cards.Any(c => c.HasBill) ? "Tudo pago" : "Nada a pagar";
+
+    /// <summary>The line under the big number: how many bills and of which month.</summary>
+    public string DueNote => DueAmount.Length > 0 ? $"{DueTail.Trim()}, {MonthText}" : MonthText;
+
+    /// <summary>Whether the wallet is closed.</summary>
     public bool IsClosed => Mode == WalletMode.Closed;
 
     /// <summary>Whether a card is pulled out.</summary>
@@ -307,8 +320,8 @@ public sealed partial class WalletViewModel : ObservableObject
     /// <summary>The size of the wallet.</summary>
     public double WalletScale => IsClosed ? 0.93 : 1;
 
-    /// <summary>How far down the list of bills is.</summary>
-    public double DrawerY => IsClosed ? 0 : 278;
+    /// <summary>The height of the stage, down to the bottom of the wallet: the list of bills follows it.</summary>
+    public double StageHeight => IsClosed ? 203 : 505;
 
     /// <summary>What a click on the wallet does.</summary>
     public string WalletAction => Mode switch
@@ -417,10 +430,6 @@ public sealed partial class WalletViewModel : ObservableObject
     /// <summary>Opens the wallet, closes it, or puts the card back in it.</summary>
     [RelayCommand]
     private void TapWallet() => Go(Mode == WalletMode.Fan ? WalletMode.Closed : WalletMode.Fan);
-
-    /// <summary>Raises or lowers the list of bills.</summary>
-    [RelayCommand]
-    private void ToggleList() => Go(IsClosed ? WalletMode.Fan : WalletMode.Closed);
 
     /// <summary>Pulls a card out, or puts it back.</summary>
     [RelayCommand]

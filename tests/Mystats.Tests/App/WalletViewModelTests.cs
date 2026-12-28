@@ -45,6 +45,21 @@ public class WalletViewModelTests
     }
 
     [Fact]
+    public void The_opening_says_what_is_left_and_the_page_makes_room_for_the_open_wallet()
+    {
+        var h = new Harness();
+        WalletViewModel wallet = Open(h);
+
+        Assert.Equal(("Falta pagar", "R$ 1.317,90", "em 3 faturas, Dez 2026"), (wallet.DueCaption, wallet.DueHeadline, wallet.DueNote));
+        double closed = wallet.StageHeight;
+        wallet.TapWalletCommand.Execute(null);
+        Assert.True(wallet.StageHeight > closed);
+
+        WalletViewModel empty = Open(h, Samples.EmptyFinance());
+        Assert.Equal(("Faturas", "Nada a pagar"), (empty.DueCaption, empty.DueHeadline));
+    }
+
+    [Fact]
     public void A_tap_opens_it_a_card_comes_out_and_esc_goes_back()
     {
         WalletViewModel wallet = Open(new Harness());
@@ -212,7 +227,7 @@ public class WalletViewModelTests
 
         List<string> texts =
         [
-            wallet.BalanceText, wallet.DueLead, wallet.DueAmount, wallet.DueTail, wallet.PayText, wallet.Info,
+            wallet.BalanceText, wallet.DueLead, wallet.DueAmount, wallet.DueTail, wallet.DueCaption, wallet.DueHeadline, wallet.DueNote, wallet.PayText, wallet.Info,
             .. wallet.Items.SelectMany(i => new[] { i.AmountText, i.Detail, i.SpokenName }),
             .. wallet.Bills.SelectMany(b => new[] { b.AmountText, b.Detail }),
             .. wallet.Balances.Select(b => b.Text),

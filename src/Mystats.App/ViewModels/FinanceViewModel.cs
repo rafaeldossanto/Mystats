@@ -7,6 +7,14 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Mystats.App.ViewModels;
 
+/// <summary>What was spent in a category this month, against the previous one.</summary>
+/// <param name="Name">The category.</param>
+/// <param name="ValueText">Spent this month (masked when values are hidden).</param>
+/// <param name="PreviousText">Spent in the previous month up to the same day.</param>
+/// <param name="Share">This month as a share of the largest value shown; 0 while values are hidden.</param>
+/// <param name="PreviousShare">The previous month on the same scale.</param>
+public sealed record CategoryRow(string Name, string ValueText, string PreviousText, double Share, double PreviousShare);
+
 /// <summary>An upcoming bill row.</summary>
 /// <param name="Title">Institution and account.</param>
 /// <param name="DueText">When it is due.</param>
@@ -124,7 +132,7 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
 
     /// <summary>Spending by category: this month against the previous one.</summary>
     [ObservableProperty]
-    private ChartModel _categoryChart = ChartModel.Empty;
+    private IReadOnlyList<CategoryRow> _categories = [];
 
     /// <summary>One total for each due month, including its estimate status.</summary>
     [ObservableProperty]
@@ -189,14 +197,14 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
             ZeroBased: false);
 
         List<CategorySpending> categories = overview.SpendingByCategory.Take(MaxCategories).ToList();
-        CategoryChart = new ChartModel(
-            categories.Select(c => c.Label).ToList(),
-            [
-                new ChartSeries("Mês atual", categories.Select(c => (double?)(double)c.Current).ToList(), Palette.Finance),
-                new ChartSeries("Mês anterior", categories.Select(c => (double?)(double)c.Previous).ToList(), Palette.At(6)),
-            ],
-            PtBr.MoneyCompact,
-            v => PtBr.Money((decimal)v));
+        // A bar tells how much too, so while values are hidden there is none.
+        decimal most = Display.HideValues ? 0 : categories.Select(c => Math.Max(c.Current, c.Previous)).DefaultIfEmpty().Max();
+        Categories = categories.Select(c => new CategoryRow(
+            c.Label,
+            Display.Money(c.Current),
+            Display.Money(c.Previous),
+            most > 0 ? (double)(c.Current / most) : 0,
+            most > 0 ? (double)(c.Previous / most) : 0)).ToList();
 
         string today = DayKey.Today(Time);
         IReadOnlyList<BillMonth> months = overview.BillMonths;
@@ -219,6 +227,12 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
         Wallet.Show(overview);
 
         CardHeadline = NetWorthText;
+        Figures =
+        [
+            new Kpi("Saldo em contas", BalanceText, string.Empty),
+            new Kpi("Investido", InvestedText, string.Empty),
+            new Kpi("Dívida no cartão", CardDebtText, string.Empty, overview.CardDebt > 0 ? Tone.Bad : Tone.Neutral),
+        ];
         CategorySpending? topCategory = overview.SpendingByCategory.FirstOrDefault(c => c.Current > 0);
         BillMonth? next = months.FirstOrDefault();
         CardLines =

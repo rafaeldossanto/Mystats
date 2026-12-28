@@ -278,10 +278,14 @@ No app é em Finanças, "Corrigir gastos". Enquanto o app não usa o banco do se
 ```bash
 sudo mystats payee-rule set --category Internet
 sudo mystats payee-rule set --annual
+sudo mystats payee-rule set --subscription
+sudo mystats payee-rule set --not-subscription
 sudo mystats payee-rule remove
 ```
 
-A categoria é o nome em português do app ou o da Pluggy. Uma marcação não apaga a outra do mesmo estabelecimento; `remove` apaga as duas. O nome não aparece na tela de resposta nem em log, e um estabelecimento sem gasto recente é recusado.
+`--subscription` pergunta também o nome da assinatura (vazio usa o do app).
+
+A categoria é o nome em português do app ou o da Pluggy. Uma marcação não apaga a outra do mesmo estabelecimento; `remove` apaga todas. O nome não aparece na tela de resposta nem em log, e um estabelecimento sem gasto recente é recusado.
 
 ## Trocar uma senha ou o token do MCP
 

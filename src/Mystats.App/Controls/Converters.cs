@@ -63,8 +63,8 @@ public sealed class NullVisibilityConverter : IValueConverter
 /// <summary>The width of a page's content: the room the scroll viewer has, less the margins, and never under what the tables need.</summary>
 public sealed class PageWidthConverter : IValueConverter
 {
-    private const double Margins = 48;
-    private const double Least = 780;
+    private const double Margins = 52;
+    private const double Least = 730; // the page of the smallest window
 
     /// <inheritdoc />
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => Math.Max(Least, (value is double width ? width : 0) - Margins);
@@ -79,6 +79,28 @@ public sealed class NarrowerThanConverter : IValueConverter
     /// <inheritdoc />
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
         value is double width && width < System.Convert.ToDouble(parameter, CultureInfo.InvariantCulture);
+
+    /// <inheritdoc />
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>Several values in the text of the converter parameter ("{0}: {1}"), for a tooltip: a binding formats only what goes to a text.</summary>
+public sealed class FormatConverter : IMultiValueConverter
+{
+    /// <inheritdoc />
+    public object? Convert(object[] values, Type targetType, object parameter, CultureInfo culture) =>
+        values.Contains(System.Windows.DependencyProperty.UnsetValue) ? null : string.Format(CultureInfo.CurrentCulture, (string)parameter, values);
+
+    /// <inheritdoc />
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>A text with its first letter in upper case: a caption that follows a figure on a card stands alone over the big number.</summary>
+public sealed class SentenceCaseConverter : IValueConverter
+{
+    /// <inheritdoc />
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is string { Length: > 0 } text ? char.ToUpper(text[0], CultureInfo.CurrentCulture) + text[1..] : value;
 
     /// <inheritdoc />
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
@@ -117,33 +139,30 @@ public sealed class ToneBrushConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary><see cref="AreaStatusKind"/> to a pill color.</summary>
-public sealed class AreaStatusBrushConverter : IValueConverter
+/// <summary>The <see cref="Tone"/> of a limit to the colour of its meter: the light of the page until it starts to fill up.</summary>
+public sealed class MeterBrushConverter : IValueConverter
 {
     /// <inheritdoc />
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => Brushes.Get(value switch
     {
-        AreaStatusKind.Ok => "GoodBrush",
-        AreaStatusKind.Running => "BlueBrush",
-        AreaStatusKind.Error => "BadBrush",
-        AreaStatusKind.NotConfigured => "WarnBrush",
-        AreaStatusKind.Demo => "AccentBrush",
-        _ => "MutedBrush",
+        Tone.Warning => "WarnMarkBrush",
+        Tone.Bad => "BadBrush",
+        _ => "AccentBrush",
     });
 
     /// <inheritdoc />
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary><see cref="SiteState"/> to the color of the dot.</summary>
-public sealed class SiteStateBrushConverter : IValueConverter
+/// <summary><see cref="Tone"/> to a text brush for text in the sky, where the light takes the colour out of the usual tones.</summary>
+public sealed class SkyToneConverter : IValueConverter
 {
     /// <inheritdoc />
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => Brushes.Get(value switch
     {
-        SiteState.Up => "GoodBrush",
-        SiteState.Down => "BadBrush",
-        _ => "MutedBrush",
+        Tone.Good => "SkyGoodBrush",
+        Tone.Bad => "SkyBadBrush",
+        _ => "SoftTextBrush",
     });
 
     /// <inheritdoc />
@@ -152,21 +171,29 @@ public sealed class SiteStateBrushConverter : IValueConverter
 
 /// <summary>
 /// The colour of a square of the activity calendar (<see cref="ActivityCell"/> or <see cref="ActivityLegendCell"/>):
-/// an empty square for level 0, then the app's blue getting stronger up to the last level.
+/// an empty square for level 0, then the colour of the metric's area getting stronger up to the last level.
 /// </summary>
 public sealed class ActivityBrushConverter : IValueConverter
 {
-    private static readonly byte[] Alphas = [0x48, 0x80, 0xB8, 0xFF];
-    private static readonly Brush Empty = Freeze(new SolidColorBrush(Color.FromRgb(0x1E, 0x2A, 0x3C)));
-    private static readonly Color BlueColor = Color.FromRgb(0x3D, 0x5A, 0xFE);
-    private static readonly Color SpendingColor = Color.FromRgb(0xEF, 0x44, 0x44); // red, fuller than the alert red so spending does not read as a warning
-    private static readonly Brush[] Blue = Scale(BlueColor);
+    private static readonly byte[] Alphas = [0x4D, 0x85, 0xC2, 0xFF];
+    private static readonly Brush Empty = Freeze(new SolidColorBrush(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)));
+    private static readonly Color TokensColor = AreaLook.ColorsOf("Ai").Chart;
+    private static readonly Color SpendingColor = AreaLook.ColorsOf("Finance").Chart;
+    private static readonly Brush[] Tokens = Scale(TokensColor);
+    private static readonly Brush[] Spending = Scale(SpendingColor);
+
+    /// <summary>The colour of tokens, for the legend.</summary>
+    public static Brush TokensBrush => Tokens[^1];
+
+    /// <summary>The colour of spending, for the legend.</summary>
+    public static Brush SpendingBrush => Spending[^1];
+
     private static readonly Dictionary<(int, int), Brush> Split = [];
 
     /// <inheritdoc />
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        // Both at once: the square is cut on the diagonal, tokens (blue) top left, spending (red) bottom right.
+        // Both at once: the square is cut on the diagonal, tokens top left, spending bottom right.
         switch (value)
         {
             case ActivityCell { Metric: ActivityMetric.Both } both:
@@ -175,18 +202,19 @@ public sealed class ActivityBrushConverter : IValueConverter
                 return SplitBrush(key.Level, key.Level);
         }
 
-        int level = value switch
+        (int level, ActivityMetric metric) = value switch
         {
-            ActivityCell cell => cell.Level,
-            ActivityLegendCell legend => legend.Level,
-            _ => 0,
+            ActivityCell cell => (cell.Level, cell.Metric),
+            ActivityLegendCell legend => (legend.Level, legend.Metric),
+            _ => (0, ActivityMetric.Tokens),
         };
         if (level <= 0)
         {
             return Empty;
         }
 
-        return Blue[Math.Min(level, Blue.Length) - 1];
+        Brush[] scale = metric == ActivityMetric.Spending ? Spending : Tokens;
+        return scale[Math.Min(level, scale.Length) - 1];
     }
 
     /// <inheritdoc />
@@ -201,7 +229,7 @@ public sealed class ActivityBrushConverter : IValueConverter
 
         if (!Split.TryGetValue((tokens, spending), out Brush? brush))
         {
-            Color top = Shade(BlueColor, tokens);
+            Color top = Shade(TokensColor, tokens);
             Color bottom = Shade(SpendingColor, spending);
             brush = Freeze(new LinearGradientBrush(
                 [new GradientStop(top, 0), new GradientStop(top, 0.5), new GradientStop(bottom, 0.5), new GradientStop(bottom, 1)],

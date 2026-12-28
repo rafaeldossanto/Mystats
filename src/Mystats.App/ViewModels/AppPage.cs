@@ -18,6 +18,9 @@ public enum AppPage
     /// <summary>Health.</summary>
     Health,
 
+    /// <summary>The calendar of payments and renewals.</summary>
+    Calendar,
+
     /// <summary>Settings.</summary>
     Settings,
 }

@@ -1,19 +1,41 @@
 <UserControl x:Class="Mystats.App.Controls.AreaHeader"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- DataContext: an AreaViewModel. Status of the sources and "Atualizar agora", on the right of the page's title. -->
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Mystats.App.Controls">
+  <!-- DataContext: an AreaViewModel. Status of the sources and "Atualizar agora", on the right of the page's title.
+       Without room for both (a small window at a large zoom) the title stays and the words here go to tooltips. -->
   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
     <Button Content="Abrir Configurações" Style="{StaticResource LinkButton}" Margin="0,0,14,0" VerticalAlignment="Center"
             Command="{Binding OpenSettingsCommand}"
             Visibility="{Binding Status.OffersSettings, Converter={StaticResource BoolVisible}}" />
-    <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{Binding Status.Kind, Converter={StaticResource StatusBrush}}" />
-    <TextBlock Text="{Binding Status.Text}" ToolTip="{Binding Status.Text}" Style="{StaticResource Caption}" FontSize="12.5" VerticalAlignment="Center"
-               MaxWidth="260" TextTrimming="CharacterEllipsis" />
-    <Button Height="34" Margin="14,0,0,0" Command="{Binding RefreshNowCommand}" AutomationProperties.Name="Atualizar agora"
+    <c:StateMark State="{Binding Status.Kind}" ToolTip="{Binding Status.Text}" VerticalAlignment="Center" />
+    <TextBlock Text="{Binding Status.Text}" ToolTip="{Binding Status.Text}" Foreground="{StaticResource SoftTextBrush}" VerticalAlignment="Center"
+               Margin="9,0,0,0" MaxWidth="260" TextTrimming="CharacterEllipsis">
+      <TextBlock.Style>
+        <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Grid}, Converter={StaticResource NarrowerThan}, ConverterParameter=560}" Value="True">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </TextBlock.Style>
+    </TextBlock>
+    <Button Margin="14,0,0,0" Command="{Binding RefreshNowCommand}" ToolTip="Atualizar agora" AutomationProperties.Name="Atualizar agora"
             Visibility="{Binding CanRefreshNow, Converter={StaticResource BoolVisible}}">
       <StackPanel Orientation="Horizontal">
-        <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,8,0" />
-        <TextBlock Text="Atualizar agora" />
+        <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}" FontSize="12" />
+        <TextBlock Text="Atualizar agora" Margin="8,0,0,0">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Grid}, Converter={StaticResource NarrowerThan}, ConverterParameter=560}" Value="True">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
       </StackPanel>
     </Button>
   </StackPanel>

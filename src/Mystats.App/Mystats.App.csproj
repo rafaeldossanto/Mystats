@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Infrastructure/AppIconPainter.cs is also compiled by the build as the WriteAppIcon task; this keeps the task out of the app. -->
     <DefineConstants>$(DefineConstants);MYSTATS_APP</DefineConstants>
-    <!-- Written by the WriteAppIcon target below (never committed: the repository holds no binary asset) and embedded in the .exe. -->
+    <!-- Written by the WriteAppIcon target below (never committed: the repository holds no picture) and embedded in the .exe. -->
     <ApplicationIcon>$(BaseIntermediateOutputPath)mystats.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -32,6 +32,12 @@
     <ProjectReference Include="..\Mystats.Sources.Finance\Mystats.Sources.Finance.csproj" />
     <ProjectReference Include="..\Mystats.Sources.Health\Mystats.Sources.Health.csproj" />
     <ProjectReference Include="..\Mystats.Sources.Sites\Mystats.Sources.Sites.csproj" />
+  </ItemGroup>
+
+  <!-- Hanken Grotesk, the font of the app, inside the .exe with its license (SIL Open Font License 1.1). -->
+  <ItemGroup>
+    <Resource Include="Fonts\*.ttf" />
+    <Resource Include="Fonts\OFL.txt" />
   </ItemGroup>
 
   <ItemGroup>

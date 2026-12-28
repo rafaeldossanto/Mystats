@@ -15,14 +15,19 @@ public sealed record PayeeChoice(string Name, string Text);
 /// <param name="Text">The Portuguese label.</param>
 public sealed record CategoryChoice(string? Name, string Text);
 
+/// <summary>Whether a payee is a subscription, to pick.</summary>
+/// <param name="Value">The answer, or <c>null</c> to let the app tell.</param>
+/// <param name="Text">What the list shows.</param>
+public sealed record SubscriptionChoice(bool? Value, string Text);
+
 /// <summary>A rule already made.</summary>
 /// <param name="Payee">The payee.</param>
 /// <param name="Detail">What was said about it.</param>
 public sealed record PayeeRuleRow(string Payee, string Detail);
 
 /// <summary>
-/// "Corrigir gastos", in the Finance page: the owner gives a payee the right category or says it charges once a year, and it
-/// is remembered. The payees are read only when the owner opens it. Nothing is shown while values are hidden: a payee says
+/// "Corrigir gastos", in the Finance page: the owner gives a payee the right category, says it charges once a year or whether it
+/// is a subscription and what it is called, and it is remembered. The payees are read only when the owner opens it. Nothing is shown while values are hidden: a payee says
 /// where the owner spends. All members assume the UI thread.
 /// </summary>
 public sealed partial class PayeeRulesViewModel : ObservableObject
@@ -37,6 +42,7 @@ public sealed partial class PayeeRulesViewModel : ObservableObject
     {
         _editor = editor;
         _selectedCategory = KeepCategory;
+        _selectedSubscription = SubscriptionChoices[0];
         Categories =
         [
             KeepCategory,
@@ -52,6 +58,10 @@ public sealed partial class PayeeRulesViewModel : ObservableObject
 
     /// <summary>The categories to pick, the bank's own first.</summary>
     public IReadOnlyList<CategoryChoice> Categories { get; }
+
+    /// <summary>The answers to "is it a subscription?", the app's own first.</summary>
+    public IReadOnlyList<SubscriptionChoice> SubscriptionChoices { get; } =
+        [new(null, "O Mystats decide"), new(true, "É assinatura"), new(false, "Não é assinatura")];
 
     /// <summary>Whether the editor is open.</summary>
     [ObservableProperty]
@@ -72,7 +82,20 @@ public sealed partial class PayeeRulesViewModel : ObservableObject
 
     /// <summary>Whether it charges once a year.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasName))]
     private bool _isAnnual;
+
+    /// <summary>Whether it is a subscription.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasName))]
+    private SubscriptionChoice _selectedSubscription;
+
+    /// <summary>What the owner calls the subscription; empty to use the app's name.</summary>
+    [ObservableProperty]
+    private string _subscriptionName = string.Empty;
+
+    /// <summary>Whether a name can be given: it is a subscription, or it charges once a year.</summary>
+    public bool HasName => SelectedSubscription.Value ?? IsAnnual;
 
     /// <summary>The rules already made.</summary>
     [ObservableProperty]
@@ -88,6 +111,8 @@ public sealed partial class PayeeRulesViewModel : ObservableObject
         PayeeRule? rule = value is null ? null : _known.FirstOrDefault(r => r.Key == Core.Overview.Payees.Key(value.Name));
         SelectedCategory = CategoryOf(rule);
         IsAnnual = rule?.Annual == true;
+        SelectedSubscription = SubscriptionChoices.First(c => c.Value == rule?.Subscription);
+        SubscriptionName = rule?.Name ?? string.Empty;
     }
 
     /// <summary>Opens the editor, reading the payees, or closes it.</summary>
@@ -113,10 +138,10 @@ public sealed partial class PayeeRulesViewModel : ObservableObject
             return;
         }
 
-        var rule = new PayeeRule(payee.Name, SelectedCategory.Name, IsAnnual);
-        if (rule.Category is null && !rule.Annual && !_known.Any(r => r.Key == rule.Key))
+        var rule = new PayeeRule(payee.Name, SelectedCategory.Name, IsAnnual, SelectedSubscription.Value, HasName ? Named(SubscriptionName) : null);
+        if (rule.SaysNothing && !_known.Any(r => r.Key == rule.Key))
         {
-            Message = "Escolha uma categoria ou marque como anual.";
+            Message = "Escolha uma categoria, marque como anual ou diga se é assinatura.";
             return;
         }
 
@@ -127,6 +152,38 @@ public sealed partial class PayeeRulesViewModel : ObservableObject
     [RelayCommand]
     private Task RemoveAsync(PayeeRuleRow row) =>
         ApplyAsync(() => _editor.RemoveAsync(row.Payee), "Removido. Volta a valer o que o banco diz.");
+
+    /// <summary>
+    /// Stores the answer the owner gave beside the subscriptions. The category and the yearly mark of the payee stay.
+    /// Returns whether it was stored.
+    /// </summary>
+    /// <param name="payee">The payee, as the bank wrote it.</param>
+    /// <param name="isSubscription">The answer.</param>
+    /// <param name="name">What to call it, or empty.</param>
+    public async Task<bool> SaySubscriptionAsync(string payee, bool isSubscription, string? name)
+    {
+        string before = Message;
+        bool stored = await TryAsync(
+            async () =>
+            {
+                string key = Core.Overview.Payees.Key(payee);
+                PayeeRule? rule = (await _editor.GetAsync()).Rules.FirstOrDefault(r => r.Key == key);
+                await _editor.SaveAsync(new PayeeRule(payee, rule?.Category, rule?.Annual == true, isSubscription, isSubscription ? Named(name) : null));
+            },
+            before);
+        if (stored)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+            if (IsOpen)
+            {
+                await TryAsync(LoadAsync, "Não foi possível ler os estabelecimentos.");
+            }
+        }
+
+        return stored;
+    }
+
+    private static string? Named(string? name) => string.IsNullOrWhiteSpace(name) ? null : name.Trim();
 
     private async Task ApplyAsync(Func<Task> change, string done)
     {
@@ -171,7 +228,17 @@ public sealed partial class PayeeRulesViewModel : ObservableObject
 
     private static string Describe(PayeeRule rule)
     {
-        string?[] parts = [rule.Category is null ? null : FinanceCategories.Label(rule.Category), rule.Annual ? "cobrança anual" : null];
+        string?[] parts =
+        [
+            rule.Category is null ? null : FinanceCategories.Label(rule.Category),
+            rule.Annual ? "cobrança anual" : null,
+            rule.Subscription switch
+            {
+                true => rule.Name is null ? "é assinatura" : $"Assinatura {rule.Name}",
+                false => "não é assinatura",
+                null => rule.Name is null ? null : $"Assinatura {rule.Name}",
+            },
+        ];
         return string.Join(" · ", parts.Where(p => p is not null));
     }
 }

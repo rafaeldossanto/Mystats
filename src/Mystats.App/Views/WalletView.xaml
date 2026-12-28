@@ -5,12 +5,11 @@
   </UserControl.InputBindings>
   <UserControl.Resources>
     <!-- The wallet keeps colors of its own: neutral dark, so the metal and the cards are what is seen. -->
-    <SolidColorBrush x:Key="PhoneBrush" Color="#171718" />
-    <SolidColorBrush x:Key="InkBrush" Color="#F5F5F3" />
-    <SolidColorBrush x:Key="MuteBrush" Color="#A3A3A6" />
-    <SolidColorBrush x:Key="LineBrush" Color="#2B2B2D" />
-    <SolidColorBrush x:Key="SoftBrush" Color="#252527" />
-    <SolidColorBrush x:Key="PillInkBrush" Color="#111112" />
+    <SolidColorBrush x:Key="InkBrush" Color="#F8F4EF" />
+    <SolidColorBrush x:Key="MuteBrush" Color="#B8AEA5" />
+    <SolidColorBrush x:Key="LineBrush" Color="#3A322D" />
+    <SolidColorBrush x:Key="SoftBrush" Color="#2A2320" />
+    <SolidColorBrush x:Key="PillInkBrush" Color="#150D07" />
     <SolidColorBrush x:Key="PaidBrush" Color="#5FD6A0" />
     <SolidColorBrush x:Key="MissingBrush" Color="#FFB27A" />
 
@@ -305,359 +304,333 @@
     </DataTemplate>
   </UserControl.Resources>
 
-  <!-- As tall as the page allows, never larger than it was drawn. -->
-  <Viewbox StretchDirection="DownOnly" VerticalAlignment="Top" HorizontalAlignment="Center">
-    <Border CornerRadius="44" Background="{StaticResource PhoneBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Margin="0,0,0,24">
-      <Grid Width="414" Height="800" TextElement.Foreground="{StaticResource InkBrush}">
-        <Grid.Clip>
-          <RectangleGeometry Rect="0,0,414,800" RadiusX="43" RadiusY="43" />
-        </Grid.Clip>
-
-        <Grid Height="46" VerticalAlignment="Top" Background="{StaticResource SoftBrush}">
-          <TextBlock Text="{Binding Notice}" FontSize="13" Margin="28,0,0,0" VerticalAlignment="Center">
-            <TextBlock.Style>
-              <Style TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{StaticResource MuteBrush}" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding IsReal}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </TextBlock.Style>
-          </TextBlock>
-          <TextBlock Text="{Binding PayerBalanceText}" FontSize="13" FontWeight="SemiBold" Margin="0,0,28,0" HorizontalAlignment="Right" VerticalAlignment="Center"
-                     ToolTip="{Binding PayerProblem}" Visibility="{Binding IsReal, Converter={StaticResource BoolVisible}}" />
-          <Button Content="Saldo de teste" FontSize="13" Height="32" Padding="13,0" Margin="0,0,24,0" HorizontalAlignment="Right" VerticalAlignment="Center"
-                  Command="{Binding ToggleTestBalanceCommand}" ToolTip="Soma um saldo inventado à conta que paga, só para experimentar"
-                  Visibility="{Binding IsSimulation, Converter={StaticResource BoolVisible}}">
-            <Button.Style>
-              <Style TargetType="Button" BasedOn="{StaticResource Pill}">
-                <Setter Property="Background" Value="{StaticResource PhoneBrush}" />
-                <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding IsTestBalance}" Value="True">
-                    <Setter Property="Background" Value="{StaticResource InkBrush}" />
-                    <Setter Property="Foreground" Value="{StaticResource PillInkBrush}" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </Button.Style>
-          </Button>
-        </Grid>
-
-        <TextBlock Text="Faturas" FontSize="24" FontWeight="Bold" Margin="24,57,0,0" VerticalAlignment="Top" />
-        <Border Background="{StaticResource SoftBrush}" CornerRadius="17" Padding="13,6,13,7" Margin="0,58,24,0" HorizontalAlignment="Right" VerticalAlignment="Top">
-          <TextBlock Text="{Binding MonthText}" FontSize="14" FontWeight="SemiBold" />
+  <Grid ClipToBounds="True" TextElement.Foreground="{StaticResource InkBrush}">
+    <ScrollViewer Style="{StaticResource PageScroll}">
+      <StackPanel Style="{StaticResource PageBody}">
+        <!-- Whether money moves or not, always in sight at the top. -->
+        <Border Background="#57000000" CornerRadius="20" Padding="16,4,5,4" MinHeight="40" Margin="0,2,0,12" HorizontalAlignment="Center">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding Notice}" VerticalAlignment="Center" Margin="0,0,11,0">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Foreground" Value="{StaticResource SoftTextBrush}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsReal}" Value="True">
+                      <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                      <Setter Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+            <TextBlock Text="{Binding PayerBalanceText}" FontWeight="SemiBold" Margin="8,0,11,0" VerticalAlignment="Center"
+                       ToolTip="{Binding PayerProblem}" Visibility="{Binding IsReal, Converter={StaticResource BoolVisible}}" />
+            <Button Content="Saldo de teste" FontSize="13" Height="30" Padding="13,0" VerticalAlignment="Center"
+                    Command="{Binding ToggleTestBalanceCommand}" ToolTip="Soma um saldo inventado à conta que paga, só para experimentar"
+                    Visibility="{Binding IsSimulation, Converter={StaticResource BoolVisible}}">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource Pill}">
+                  <Setter Property="Background" Value="{StaticResource Surface4Brush}" />
+                  <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsTestBalance}" Value="True">
+                      <Setter Property="Background" Value="{StaticResource InkBrush}" />
+                      <Setter Property="Foreground" Value="{StaticResource PillInkBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
+          </StackPanel>
         </Border>
 
-        <StackPanel Margin="20,106,20,0" VerticalAlignment="Top">
-          <TextBlock Text="{Binding BalanceLabel}" FontSize="14" Foreground="{StaticResource MuteBrush}" HorizontalAlignment="Center" />
-          <Viewbox Height="50" MaxWidth="370" StretchDirection="DownOnly" HorizontalAlignment="Center">
-            <c:RollingNumber Text="{Binding BalanceText}" FontSize="40" Foreground="{StaticResource InkBrush}" />
-          </Viewbox>
-          <TextBlock FontSize="14" Foreground="{StaticResource MuteBrush}" HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite"
-                     ><Run Text="{Binding DueLead, Mode=OneWay}" /><Run Text="{Binding DueAmount, Mode=OneWay}" Foreground="{StaticResource InkBrush}" FontWeight="SemiBold" /><Run Text="{Binding DueTail, Mode=OneWay}" /></TextBlock>
+        <TextBlock Text="{Binding DueCaption}" Style="{StaticResource HeroText}" />
+        <TextBlock Text="{Binding DueHeadline}" Style="{StaticResource HeroNumber}" Margin="0,2" AutomationProperties.LiveSetting="Polite"
+                   c:Horizon.NumberCaption="{Binding DueCaption}" />
+        <TextBlock Text="{Binding DueNote}" Style="{StaticResource HeroText}" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
+          <TextBlock Text="{Binding BalanceLabel}" Style="{StaticResource HeroText}" Margin="0,0,7,0" VerticalAlignment="Center" />
+          <c:RollingNumber Text="{Binding BalanceText}" FontSize="15.5" Foreground="{StaticResource InkBrush}" VerticalAlignment="Center" />
         </StackPanel>
 
-        <!-- The wallet: its back, the cards inside it, its front, and what can be clicked over it. -->
-        <Grid Width="350" Height="505" VerticalAlignment="Bottom" Margin="0,0,0,64">
-          <Grid Style="{StaticResource WalletPart}">
-            <Rectangle Width="290" Height="82" VerticalAlignment="Bottom" Margin="0,0,0,10" RadiusX="22" RadiusY="22" Fill="#5D626B">
-              <Rectangle.Effect>
-                <DropShadowEffect BlurRadius="34" ShadowDepth="20" Direction="270" Opacity="0.5" />
-              </Rectangle.Effect>
-            </Rectangle>
-            <Rectangle RadiusX="22" RadiusY="22">
-              <Rectangle.Fill>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                  <GradientStop Offset="0" Color="#9AA0A9" />
-                  <GradientStop Offset="1" Color="#5D626B" />
-                </LinearGradientBrush>
-              </Rectangle.Fill>
-            </Rectangle>
-            <Rectangle Width="310" Height="60" Margin="0,5,0,0" VerticalAlignment="Top" RadiusX="16" RadiusY="16" Fill="#B32B2E34" />
-          </Grid>
+        <!-- The wallet: its back, the cards inside it, its front, and what can be clicked over it. The horizon passes behind it. -->
+        <Grid Width="350" Margin="0,16,0,0" HorizontalAlignment="Center" c:Glide.Height="{Binding StageHeight}" c:Glide.Milliseconds="600">
+          <Grid.LayoutTransform>
+            <ScaleTransform ScaleX="0.9" ScaleY="0.9" />
+          </Grid.LayoutTransform>
+          <Border Margin="0,0,0,92" c:Horizon.IsLine="True" />
+          <!-- Everything keeps its place from the top while the stage grows and shrinks. -->
+          <Grid Height="505" VerticalAlignment="Top">
+            <Grid Style="{StaticResource WalletPart}">
+              <Rectangle Width="290" Height="82" VerticalAlignment="Bottom" Margin="0,0,0,10" RadiusX="22" RadiusY="22" Fill="#5D626B">
+                <Rectangle.Effect>
+                  <DropShadowEffect BlurRadius="34" ShadowDepth="20" Direction="270" Opacity="0.5" />
+                </Rectangle.Effect>
+              </Rectangle>
+              <Rectangle RadiusX="22" RadiusY="22">
+                <Rectangle.Fill>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Offset="0" Color="#9AA0A9" />
+                    <GradientStop Offset="1" Color="#5D626B" />
+                  </LinearGradientBrush>
+                </Rectangle.Fill>
+              </Rectangle>
+              <Rectangle Width="310" Height="60" Margin="0,5,0,0" VerticalAlignment="Top" RadiusX="16" RadiusY="16" Fill="#B32B2E34" />
+            </Grid>
 
-          <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource CardTemplate}" Focusable="False">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate>
-                <Grid />
-              </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemContainerStyle>
-              <Style TargetType="ContentPresenter">
-                <Setter Property="Panel.ZIndex" Value="{Binding Depth}" />
-              </Style>
-            </ItemsControl.ItemContainerStyle>
-          </ItemsControl>
+            <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource CardTemplate}" Focusable="False">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <Grid />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemContainerStyle>
+                <Style TargetType="ContentPresenter">
+                  <Setter Property="Panel.ZIndex" Value="{Binding Depth}" />
+                </Style>
+              </ItemsControl.ItemContainerStyle>
+            </ItemsControl>
 
-          <Grid Style="{StaticResource WalletPart}" IsHitTestVisible="False">
-            <Path Data="{StaticResource FrontShape}">
-              <Path.Fill>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.62">
-                  <GradientStop Offset="0" Color="#EEF0F3" />
-                  <GradientStop Offset="0.3" Color="#CDD1D8" />
-                  <GradientStop Offset="0.5" Color="#F3F4F6" />
-                  <GradientStop Offset="0.74" Color="#BCC1CA" />
-                  <GradientStop Offset="1" Color="#D8DBE0" />
-                </LinearGradientBrush>
-              </Path.Fill>
-            </Path>
-            <Path Data="{StaticResource FrontShape}" Fill="{x:Static c:BrushedMetal.Wallet}" />
-            <Path Data="{StaticResource FrontShape}">
-              <Path.Fill>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                  <GradientStop Offset="0.6" Color="#0020242C" />
-                  <GradientStop Offset="1" Color="#3320242C" />
-                </LinearGradientBrush>
-              </Path.Fill>
-            </Path>
-            <Path Data="M0.7,60 V40 Q0.7,18.7 22,18.7 H100 C122,18.7 126,42.7 161,42.7 C196,42.7 200,18.7 222,18.7 H300 Q321.3,18.7 321.3,40 V60" StrokeThickness="1.2">
-              <Path.Stroke>
-                <LinearGradientBrush MappingMode="Absolute" StartPoint="0,26" EndPoint="0,46">
-                  <GradientStop Offset="0" Color="#FFFFFFFF" />
-                  <GradientStop Offset="1" Color="#00FFFFFF" />
-                </LinearGradientBrush>
-              </Path.Stroke>
-            </Path>
-          </Grid>
+            <Grid Style="{StaticResource WalletPart}" IsHitTestVisible="False">
+              <Path Data="{StaticResource FrontShape}">
+                <Path.Fill>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.62">
+                    <GradientStop Offset="0" Color="#EEF0F3" />
+                    <GradientStop Offset="0.3" Color="#CDD1D8" />
+                    <GradientStop Offset="0.5" Color="#F3F4F6" />
+                    <GradientStop Offset="0.74" Color="#BCC1CA" />
+                    <GradientStop Offset="1" Color="#D8DBE0" />
+                  </LinearGradientBrush>
+                </Path.Fill>
+              </Path>
+              <Path Data="{StaticResource FrontShape}" Fill="{x:Static c:BrushedMetal.Wallet}" />
+              <Path Data="{StaticResource FrontShape}">
+                <Path.Fill>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Offset="0.6" Color="#0020242C" />
+                    <GradientStop Offset="1" Color="#3320242C" />
+                  </LinearGradientBrush>
+                </Path.Fill>
+              </Path>
+              <Path Data="M0.7,60 V40 Q0.7,18.7 22,18.7 H100 C122,18.7 126,42.7 161,42.7 C196,42.7 200,18.7 222,18.7 H300 Q321.3,18.7 321.3,40 V60" StrokeThickness="1.2">
+                <Path.Stroke>
+                  <LinearGradientBrush MappingMode="Absolute" StartPoint="0,26" EndPoint="0,46">
+                    <GradientStop Offset="0" Color="#FFFFFFFF" />
+                    <GradientStop Offset="1" Color="#00FFFFFF" />
+                  </LinearGradientBrush>
+                </Path.Stroke>
+              </Path>
+            </Grid>
 
-          <Grid Style="{StaticResource WalletPart}">
-            <Button Style="{StaticResource Bare}" Margin="0,18,0,0" Command="{Binding TapWalletCommand}" AutomationProperties.Name="{Binding WalletAction}"
-                    ToolTip="{Binding WalletAction}" ToolTipService.InitialShowDelay="900" />
-          </Grid>
+            <Grid Style="{StaticResource WalletPart}">
+              <Button Style="{StaticResource Bare}" Margin="0,18,0,0" Command="{Binding TapWalletCommand}" AutomationProperties.Name="{Binding WalletAction}"
+                      ToolTip="{Binding WalletAction}" ToolTipService.InitialShowDelay="900" />
+            </Grid>
 
-          <!-- Who pays, and the button. -->
-          <Grid Margin="-22,219,-22,0" Height="46" VerticalAlignment="Top" c:Glide.Milliseconds="260">
-            <Grid.Style>
-              <Style TargetType="Grid">
-                <Setter Property="c:Glide.Y" Value="10" />
-                <Setter Property="c:Glide.Fade" Value="0" />
-                <Setter Property="IsHitTestVisible" Value="False" />
-                <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding IsFocused}" Value="True">
-                    <Setter Property="c:Glide.Y" Value="0" />
-                    <Setter Property="c:Glide.Fade" Value="1" />
-                    <Setter Property="IsHitTestVisible" Value="True" />
-                    <Setter Property="KeyboardNavigation.TabNavigation" Value="Continue" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </Grid.Style>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-              <ComboBox Style="{StaticResource PayerBox}" ItemsSource="{Binding Balances}" SelectedItem="{Binding Payer, Mode=TwoWay}" DisplayMemberPath="Text"
-                        MaxWidth="206" Margin="0,0,8,0" AutomationProperties.Name="Conta que paga"
-                        Visibility="{Binding ShowsPayer, Converter={StaticResource BoolVisible}}" />
-              <Button Padding="20,0,20,1" FontSize="14.5" Command="{Binding PayCommand}" Content="{Binding PayText}"
-                      Visibility="{Binding ShowsPay, Converter={StaticResource BoolVisible}}">
-                <Button.Style>
-                  <!-- Off, it says in orange that the balance is short; with real payments it only says that the bill is paid. -->
-                  <Style TargetType="Button" BasedOn="{StaticResource Pill}">
-                    <Style.Triggers>
-                      <MultiDataTrigger>
-                        <MultiDataTrigger.Conditions>
-                          <Condition Binding="{Binding IsReal}" Value="True" />
-                          <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="False" />
-                        </MultiDataTrigger.Conditions>
-                        <Setter Property="Foreground" Value="{StaticResource MuteBrush}" />
-                      </MultiDataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Button.Style>
-              </Button>
-              <TextBlock Text="{Binding Info}" FontSize="15" Foreground="{StaticResource MuteBrush}" VerticalAlignment="Center"
-                         Visibility="{Binding Info, Converter={StaticResource TextVisible}}" />
-            </StackPanel>
-          </Grid>
-
-          <c:Confetti x:Name="Paper" Width="200" Height="200" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="190,-56,-40,0" />
-        </Grid>
-
-        <!-- The list of bills: open under the closed wallet, and only its title with the wallet open. -->
-        <Border Height="350" Margin="0,0,0,-8" VerticalAlignment="Bottom" Background="{StaticResource PhoneBrush}" CornerRadius="26,26,0,0"
-                BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" c:Glide.Y="{Binding DrawerY}" c:Glide.Milliseconds="550">
-          <DockPanel Margin="0,0,0,8">
-            <Button DockPanel.Dock="Top" Style="{StaticResource Bare}" Height="63" Command="{Binding ToggleListCommand}" AutomationProperties.Name="Todas as faturas">
-              <Grid Height="63">
-                <Border Width="38" Height="4" CornerRadius="2" Background="{StaticResource LineBrush}" VerticalAlignment="Top" Margin="0,9,0,0" />
-                <TextBlock Text="Todas as faturas" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="26,8,0,0" />
-                <Path Data="M 0,5 L 5,0 L 10,5" StrokeThickness="2" Stroke="{StaticResource InkBrush}" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                      HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,8,30,0" RenderTransformOrigin="0.5,0.5">
-                  <Path.Style>
-                    <Style TargetType="Path">
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsClosed}" Value="True">
-                          <Setter Property="LayoutTransform">
-                            <Setter.Value>
-                              <ScaleTransform ScaleY="-1" />
-                            </Setter.Value>
-                          </Setter>
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Path.Style>
-                </Path>
-              </Grid>
-            </Button>
-            <ScrollViewer>
-              <ScrollViewer.Style>
-                <Style TargetType="ScrollViewer" BasedOn="{StaticResource OverlayScroll}">
+            <!-- Who pays, and the button. -->
+            <Grid Margin="-22,219,-22,0" Height="46" VerticalAlignment="Top" c:Glide.Milliseconds="260">
+              <Grid.Style>
+                <Style TargetType="Grid">
+                  <Setter Property="c:Glide.Y" Value="10" />
+                  <Setter Property="c:Glide.Fade" Value="0" />
+                  <Setter Property="IsHitTestVisible" Value="False" />
                   <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
                   <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsClosed}" Value="True">
+                    <DataTrigger Binding="{Binding IsFocused}" Value="True">
+                      <Setter Property="c:Glide.Y" Value="0" />
+                      <Setter Property="c:Glide.Fade" Value="1" />
+                      <Setter Property="IsHitTestVisible" Value="True" />
                       <Setter Property="KeyboardNavigation.TabNavigation" Value="Continue" />
                     </DataTrigger>
                   </Style.Triggers>
                 </Style>
-              </ScrollViewer.Style>
-              <StackPanel Margin="26,0,26,22">
-                <ItemsControl ItemsSource="{Binding Bills}" Focusable="False">
+              </Grid.Style>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <ComboBox Style="{StaticResource PayerBox}" ItemsSource="{Binding Balances}" SelectedItem="{Binding Payer, Mode=TwoWay}" DisplayMemberPath="Text"
+                          MaxWidth="206" Margin="0,0,8,0" AutomationProperties.Name="Conta que paga"
+                          Visibility="{Binding ShowsPayer, Converter={StaticResource BoolVisible}}" />
+                <Button Padding="20,0,20,1" FontSize="14.5" Command="{Binding PayCommand}" Content="{Binding PayText}"
+                        Visibility="{Binding ShowsPay, Converter={StaticResource BoolVisible}}">
+                  <Button.Style>
+                    <!-- Off, it says in orange that the balance is short; with real payments it only says that the bill is paid. -->
+                    <Style TargetType="Button" BasedOn="{StaticResource Pill}">
+                      <Style.Triggers>
+                        <MultiDataTrigger>
+                          <MultiDataTrigger.Conditions>
+                            <Condition Binding="{Binding IsReal}" Value="True" />
+                            <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="False" />
+                          </MultiDataTrigger.Conditions>
+                          <Setter Property="Foreground" Value="{StaticResource MuteBrush}" />
+                        </MultiDataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Button.Style>
+                </Button>
+                <TextBlock Text="{Binding Info}" FontSize="15" Foreground="{StaticResource MuteBrush}" VerticalAlignment="Center"
+                           Visibility="{Binding Info, Converter={StaticResource TextVisible}}" />
+              </StackPanel>
+            </Grid>
+
+            <c:Confetti x:Name="Paper" Width="200" Height="200" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="190,-56,-40,0" />
+          </Grid>
+        </Grid>
+
+        <Border Style="{StaticResource Inset}" Padding="22,12,22,16" MaxWidth="520" Margin="0,30,0,0" Background="{StaticResource SolidBrush}">
+          <StackPanel>
+            <TextBlock Text="Todas as faturas" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
+            <ItemsControl ItemsSource="{Binding Bills}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:WalletBillRow}">
+                  <Button Style="{StaticResource Bare}" MinHeight="54"
+                          Command="{Binding DataContext.TapCardCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}">
+                    <DockPanel>
+                      <Border Width="36" Height="24" CornerRadius="5" Background="{Binding Look.Swatch}" BorderBrush="#59FFFFFF" BorderThickness="0,1,0,0" />
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding AmountText}" FontSize="15.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding IsPaid}" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource PaidBrush}" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                      <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" FontSize="15.5" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Detail}" FontSize="13" Foreground="{StaticResource MuteBrush}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,12,0,0">
+              <StackPanel>
+                <TextBlock Text="Saldo por conta" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,4" />
+                <ItemsControl ItemsSource="{Binding Balances}" Focusable="False">
                   <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type vm:WalletBillRow}">
-                      <Button Style="{StaticResource Bare}" MinHeight="54"
-                              Command="{Binding DataContext.TapCardCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Id}">
-                        <DockPanel>
-                          <Border Width="36" Height="24" CornerRadius="5" Background="{Binding Look.Swatch}" BorderBrush="#59FFFFFF" BorderThickness="0,1,0,0" />
-                          <TextBlock DockPanel.Dock="Right" Text="{Binding AmountText}" FontSize="15.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0">
-                            <TextBlock.Style>
-                              <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-                                <Style.Triggers>
-                                  <DataTrigger Binding="{Binding IsPaid}" Value="True">
-                                    <Setter Property="Foreground" Value="{StaticResource PaidBrush}" />
-                                  </DataTrigger>
-                                </Style.Triggers>
-                              </Style>
-                            </TextBlock.Style>
-                          </TextBlock>
-                          <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Title}" FontSize="15.5" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding Detail}" FontSize="13" Foreground="{StaticResource MuteBrush}" TextTrimming="CharacterEllipsis" />
-                          </StackPanel>
-                        </DockPanel>
-                      </Button>
+                    <DataTemplate DataType="{x:Type vm:WalletBalanceRow}">
+                      <DockPanel Margin="0,3">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding AmountText}" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" />
+                        <TextBlock Text="{Binding Bank}" FontSize="15" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,12,0,0">
-                  <StackPanel>
-                    <TextBlock Text="Saldo por conta" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,4" />
-                    <ItemsControl ItemsSource="{Binding Balances}" Focusable="False">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:WalletBalanceRow}">
-                          <DockPanel Margin="0,3">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding AmountText}" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" />
-                            <TextBlock Text="{Binding Bank}" FontSize="15" TextTrimming="CharacterEllipsis" />
-                          </DockPanel>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock Text="{Binding ReadAtText}" FontSize="13" Foreground="{StaticResource MuteBrush}" Margin="0,8,0,0"
-                               Visibility="{Binding ReadAtText, Converter={StaticResource TextVisible}}" />
-                  </StackPanel>
-                </Border>
+                <TextBlock Text="{Binding ReadAtText}" FontSize="13" Foreground="{StaticResource MuteBrush}" Margin="0,8,0,0"
+                           Visibility="{Binding ReadAtText, Converter={StaticResource TextVisible}}" />
               </StackPanel>
-            </ScrollViewer>
-          </DockPanel>
+            </Border>
+          </StackPanel>
         </Border>
+      </StackPanel>
+    </ScrollViewer>
 
-        <!-- Paying with real money: the code, then who receives and how much, then where the payment stands. -->
-        <Border DataContext="{Binding Sheet}" Background="#99000000" c:Glide.Milliseconds="220" MouseLeftButtonDown="OnShadeClick">
-          <Border.Style>
-            <Style TargetType="Border">
-              <Setter Property="c:Glide.Fade" Value="0" />
-              <Setter Property="IsHitTestVisible" Value="False" />
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding IsOpen}" Value="True">
-                  <Setter Property="c:Glide.Fade" Value="1" />
-                  <Setter Property="IsHitTestVisible" Value="True" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </Border.Style>
-        </Border>
-        <Border x:Name="SheetPanel" DataContext="{Binding Sheet}" Height="446" Margin="0,0,0,-8" VerticalAlignment="Bottom" Background="#1C1C1E" CornerRadius="26,26,0,0"
-                BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" c:Glide.Milliseconds="420">
-          <Border.Style>
-            <Style TargetType="Border">
-              <Setter Property="c:Glide.Y" Value="470" />
-              <Setter Property="IsEnabled" Value="False" />
-              <Setter Property="KeyboardNavigation.TabNavigation" Value="Cycle" />
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding IsOpen}" Value="True">
-                  <Setter Property="c:Glide.Y" Value="0" />
-                  <Setter Property="IsEnabled" Value="True" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </Border.Style>
-          <DockPanel Margin="26,20,26,30">
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-              <Button DockPanel.Dock="Right" Style="{StaticResource QuietPill}" Content="Fechar" Height="32" Padding="14,0" FontSize="13" VerticalAlignment="Top"
-                      Command="{Binding CloseCommand}" />
+    <!-- Paying with real money: the code, then who receives and how much, then where the payment stands. -->
+    <Border DataContext="{Binding Sheet}" c:Glide.Milliseconds="220" MouseLeftButtonDown="OnShadeClick">
+      <Border.Background>
+        <!-- It starts clear, so there is no edge under the header. -->
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0,90" MappingMode="Absolute">
+          <GradientStop Color="#00000000" />
+          <GradientStop Color="#99000000" Offset="1" />
+        </LinearGradientBrush>
+      </Border.Background>
+      <Border.Style>
+        <Style TargetType="Border">
+          <Setter Property="c:Glide.Fade" Value="0" />
+          <Setter Property="IsHitTestVisible" Value="False" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsOpen}" Value="True">
+              <Setter Property="c:Glide.Fade" Value="1" />
+              <Setter Property="IsHitTestVisible" Value="True" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+    </Border>
+    <!-- In a low window it shrinks to fit. -->
+    <Viewbox StretchDirection="DownOnly" VerticalAlignment="Bottom" HorizontalAlignment="Center">
+      <Border x:Name="SheetPanel" DataContext="{Binding Sheet}" Width="414" Height="446" Margin="0,0,0,-8" Background="{StaticResource SolidBrush}" CornerRadius="26,26,0,0"
+              BorderBrush="{StaticResource LineBrush}" BorderThickness="1,1,1,0" c:Glide.Milliseconds="420">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="c:Glide.Y" Value="470" />
+            <Setter Property="IsEnabled" Value="False" />
+            <Setter Property="KeyboardNavigation.TabNavigation" Value="Cycle" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                <Setter Property="c:Glide.Y" Value="0" />
+                <Setter Property="IsEnabled" Value="True" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <DockPanel Margin="26,20,26,30">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <Button DockPanel.Dock="Right" Style="{StaticResource QuietPill}" Content="Fechar" Height="32" Padding="14,0" FontSize="13" VerticalAlignment="Top"
+                    Command="{Binding CloseCommand}" />
+            <StackPanel>
+              <TextBlock Text="{Binding Title}" FontSize="19" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding Bill}" FontSize="14" Foreground="{StaticResource MuteBrush}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </DockPanel>
+          <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" FontSize="13.5" Foreground="{StaticResource MissingBrush}" TextWrapping="Wrap" Margin="0,10,0,0"
+                     AutomationProperties.LiveSetting="Assertive" Visibility="{Binding Message, Converter={StaticResource TextVisible}}" />
+
+          <Grid>
+            <DockPanel Visibility="{Binding Step, Converter={StaticResource EnumVisible}, ConverterParameter=Code}">
+              <TextBlock DockPanel.Dock="Top" FontSize="14" Foreground="{StaticResource MuteBrush}" TextWrapping="Wrap" Margin="0,0,0,10"
+                         Text="No app do banco do cartão, copie o Pix copia e cola ou a linha digitável da fatura e cole aqui. Antes de pagar você vê quem recebe e quanto." />
+              <Button DockPanel.Dock="Bottom" Style="{StaticResource SheetPill}" Content="{Binding ReadText}" Height="46" FontSize="14.5" Margin="0,12,0,0"
+                      Command="{Binding ReadCodeCommand}" />
+              <TextBox x:Name="CodeInput" Style="{StaticResource CodeBox}" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" MaxLength="1000"
+                       AutomationProperties.Name="Código da fatura">
+                <TextBox.InputBindings>
+                  <KeyBinding Key="Return" Command="{Binding ReadCodeCommand}" />
+                </TextBox.InputBindings>
+              </TextBox>
+            </DockPanel>
+
+            <DockPanel Visibility="{Binding Step, Converter={StaticResource EnumVisible}, ConverterParameter=Review}">
+              <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button Style="{StaticResource QuietPill}" Content="Trocar código" Height="46" Padding="16,0" FontSize="14.5" Margin="0,0,8,0" Command="{Binding ChangeCodeCommand}" />
+                <Button Style="{StaticResource SheetPill}" Content="{Binding ConfirmText}" Height="46" Padding="12,0" FontSize="14.5" Command="{Binding ConfirmCommand}" />
+              </DockPanel>
+              <TextBlock DockPanel.Dock="Bottom" Text="{Binding Warning}" FontSize="13.5" Foreground="{StaticResource MissingBrush}" TextWrapping="Wrap"
+                         Visibility="{Binding Warning, Converter={StaticResource TextVisible}}" />
               <StackPanel>
-                <TextBlock Text="{Binding Title}" FontSize="19" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding Bill}" FontSize="14" Foreground="{StaticResource MuteBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="Quem recebe" FontSize="14" Foreground="{StaticResource MuteBrush}" />
+                <TextBlock Text="{Binding Receiver}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="46" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding ReceiverDetail}" FontSize="13" Foreground="{StaticResource MuteBrush}" TextTrimming="CharacterEllipsis"
+                           Visibility="{Binding ReceiverDetail, Converter={StaticResource TextVisible}}" />
+                <TextBlock Text="{Binding Amount}" FontSize="32" FontWeight="Bold" Margin="0,8,0,10" />
+                <DockPanel Margin="0,0,0,9">
+                  <TextBlock Text="Tarifa" FontSize="14" Foreground="{StaticResource MuteBrush}" />
+                  <TextBlock Text="{Binding Fee}" FontSize="14" FontWeight="SemiBold" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <DockPanel Margin="0,0,0,9">
+                  <TextBlock Text="Sobra no Asaas" FontSize="14" Foreground="{StaticResource MuteBrush}" />
+                  <TextBlock Text="{Binding BalanceAfter}" FontSize="14" FontWeight="SemiBold" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
               </StackPanel>
             </DockPanel>
-            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" FontSize="13.5" Foreground="{StaticResource MissingBrush}" TextWrapping="Wrap" Margin="0,10,0,0"
-                       AutomationProperties.LiveSetting="Assertive" Visibility="{Binding Message, Converter={StaticResource TextVisible}}" />
 
-            <Grid>
-              <DockPanel Visibility="{Binding Step, Converter={StaticResource EnumVisible}, ConverterParameter=Code}">
-                <TextBlock DockPanel.Dock="Top" FontSize="14" Foreground="{StaticResource MuteBrush}" TextWrapping="Wrap" Margin="0,0,0,10"
-                           Text="No app do banco do cartão, copie o Pix copia e cola ou a linha digitável da fatura e cole aqui. Antes de pagar você vê quem recebe e quanto." />
-                <Button DockPanel.Dock="Bottom" Style="{StaticResource SheetPill}" Content="{Binding ReadText}" Height="46" FontSize="14.5" Margin="0,12,0,0"
-                        Command="{Binding ReadCodeCommand}" />
-                <TextBox x:Name="CodeInput" Style="{StaticResource CodeBox}" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" MaxLength="1000"
-                         AutomationProperties.Name="Código da fatura">
-                  <TextBox.InputBindings>
-                    <KeyBinding Key="Return" Command="{Binding ReadCodeCommand}" />
-                  </TextBox.InputBindings>
-                </TextBox>
-              </DockPanel>
-
-              <DockPanel Visibility="{Binding Step, Converter={StaticResource EnumVisible}, ConverterParameter=Review}">
-                <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                  <Button Style="{StaticResource QuietPill}" Content="Trocar código" Height="46" Padding="16,0" FontSize="14.5" Margin="0,0,8,0" Command="{Binding ChangeCodeCommand}" />
-                  <Button Style="{StaticResource SheetPill}" Content="{Binding ConfirmText}" Height="46" Padding="12,0" FontSize="14.5" Command="{Binding ConfirmCommand}" />
-                </DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Text="{Binding Warning}" FontSize="13.5" Foreground="{StaticResource MissingBrush}" TextWrapping="Wrap"
-                           Visibility="{Binding Warning, Converter={StaticResource TextVisible}}" />
-                <StackPanel>
-                  <TextBlock Text="Quem recebe" FontSize="14" Foreground="{StaticResource MuteBrush}" />
-                  <TextBlock Text="{Binding Receiver}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="46" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding ReceiverDetail}" FontSize="13" Foreground="{StaticResource MuteBrush}" TextTrimming="CharacterEllipsis"
-                             Visibility="{Binding ReceiverDetail, Converter={StaticResource TextVisible}}" />
-                  <TextBlock Text="{Binding Amount}" FontSize="32" FontWeight="Bold" Margin="0,8,0,10" />
-                  <DockPanel Margin="0,0,0,9">
-                    <TextBlock Text="Tarifa" FontSize="14" Foreground="{StaticResource MuteBrush}" />
-                    <TextBlock Text="{Binding Fee}" FontSize="14" FontWeight="SemiBold" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
-                  </DockPanel>
-                  <DockPanel Margin="0,0,0,9">
-                    <TextBlock Text="Sobra no Asaas" FontSize="14" Foreground="{StaticResource MuteBrush}" />
-                    <TextBlock Text="{Binding BalanceAfter}" FontSize="14" FontWeight="SemiBold" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
-                  </DockPanel>
-                </StackPanel>
-              </DockPanel>
-
-              <DockPanel Visibility="{Binding Step, Converter={StaticResource EnumVisible}, ConverterParameter=Status}">
-                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right">
-                  <Button Style="{StaticResource QuietPill}" Content="Não saiu, liberar" Height="46" Padding="18,0" FontSize="14.5" Margin="0,0,8,0" Command="{Binding ReleaseCommand}"
-                          Visibility="{Binding CanRelease, Converter={StaticResource BoolVisible}}" />
-                  <Button Style="{StaticResource SheetPill}" Content="{Binding LookText}" Height="46" Padding="22,0" FontSize="14.5" Command="{Binding LookCommand}" />
-                </StackPanel>
-                <StackPanel VerticalAlignment="Center" Margin="0,0,0,16" AutomationProperties.LiveSetting="Polite">
-                  <TextBlock Text="{Binding StatusTitle}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding StatusText}" FontSize="15" LineHeight="21" Foreground="{StaticResource MuteBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                </StackPanel>
-              </DockPanel>
-            </Grid>
-          </DockPanel>
-        </Border>
-      </Grid>
-    </Border>
-  </Viewbox>
+            <DockPanel Visibility="{Binding Step, Converter={StaticResource EnumVisible}, ConverterParameter=Status}">
+              <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource QuietPill}" Content="Não saiu, liberar" Height="46" Padding="18,0" FontSize="14.5" Margin="0,0,8,0" Command="{Binding ReleaseCommand}"
+                        Visibility="{Binding CanRelease, Converter={StaticResource BoolVisible}}" />
+                <Button Style="{StaticResource SheetPill}" Content="{Binding LookText}" Height="46" Padding="22,0" FontSize="14.5" Command="{Binding LookCommand}" />
+              </StackPanel>
+              <StackPanel VerticalAlignment="Center" Margin="0,0,0,16" AutomationProperties.LiveSetting="Polite">
+                <TextBlock Text="{Binding StatusTitle}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding StatusText}" FontSize="15" LineHeight="21" Foreground="{StaticResource MuteBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+              </StackPanel>
+            </DockPanel>
+          </Grid>
+        </DockPanel>
+      </Border>
+    </Viewbox>
+  </Grid>
 </UserControl>

@@ -91,7 +91,15 @@ public abstract partial class AreaViewModel : ObservableObject, IDisposable
 
     /// <summary>The lines under the headline of the overview card.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FirstLine))]
+    [NotifyPropertyChangedFor(nameof(SecondLine))]
     private IReadOnlyList<CardLine> _cardLines = [];
+
+    /// <summary>The first of <see cref="CardLines"/>, or <c>null</c>.</summary>
+    public CardLine? FirstLine => CardLines.ElementAtOrDefault(0);
+
+    /// <summary>The second of <see cref="CardLines"/>, or <c>null</c>.</summary>
+    public CardLine? SecondLine => CardLines.ElementAtOrDefault(1);
 
     /// <summary>A short trend under the strip figure (for example "+21% vs. média de 7 dias"), or empty.</summary>
     [ObservableProperty]
@@ -104,6 +112,10 @@ public abstract partial class AreaViewModel : ObservableObject, IDisposable
     /// <summary>The recent series drawn as a sparkline next to the strip figure; empty to draw nothing (or while values are hidden).</summary>
     [ObservableProperty]
     private IReadOnlyList<double> _cardSpark = [];
+
+    /// <summary>The figures at the top of the page, under its big number (<see cref="CardHeadline"/>).</summary>
+    [ObservableProperty]
+    private IReadOnlyList<Kpi> _figures = [];
 
     partial void OnHasDataChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));
 

@@ -137,6 +137,12 @@ public sealed record FinancePayeeRuleDocument
     /// <summary>Whether the payee charges once a year.</summary>
     public bool Annual { get; init; }
 
+    /// <summary>Whether the payee is a subscription, or <c>null</c> when the owner did not say.</summary>
+    public bool? Subscription { get; init; }
+
+    /// <summary>What the owner calls the subscription, encrypted (<c>v1:...</c>), or <c>null</c>.</summary>
+    public string? NameCipher { get; init; }
+
     /// <summary>When the rule was written (UTC).</summary>
     public DateTimeOffset UpdatedAt { get; init; }
 }

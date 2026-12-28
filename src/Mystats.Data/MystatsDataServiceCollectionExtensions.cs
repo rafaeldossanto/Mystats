@@ -61,6 +61,7 @@ public static class MystatsDataServiceCollectionExtensions
         services.TryAddSingleton<ISalesOverviewQuery, SalesOverviewQuery>();
         services.TryAddSingleton<IHealthOverviewQuery, HealthOverviewQuery>();
         services.TryAddSingleton<IActivityQuery, ActivityQuery>();
+        services.TryAddSingleton<ISubscriptionQuery, SubscriptionQuery>();
 
         services.TryAddSingleton<ArchiveReader>();
         services.TryAddSingleton<DemoDataSeeder>();
