@@ -155,4 +155,6 @@ Docs/               plano e documentação
 
 [MIT](LICENSE)
 
+A fonte do app é a [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), sob a SIL Open Font License 1.1 ([texto da licença](src/Mystats.App/Fonts/OFL.txt)).
+
 As marcas mostradas no calendário de assinaturas pertencem aos seus donos; a origem e a licença de cada símbolo estão em [Docs/Símbolos das assinaturas.md](Docs/S%C3%ADmbolos%20das%20assinaturas.md).
