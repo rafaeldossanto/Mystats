@@ -23,6 +23,12 @@ public static class Glide
     /// <summary>The opacity.</summary>
     public static readonly DependencyProperty FadeProperty = Register("Fade", 1d, (e, to) => Move(e, e, UIElement.OpacityProperty, to));
 
+    /// <summary>The height; unlike the others it moves what is under the element too.</summary>
+    public static readonly DependencyProperty HeightProperty = Register("Height", double.NaN, (e, to) => Move(e, e, FrameworkElement.HeightProperty, to));
+
+    /// <summary>The width in pixels.</summary>
+    public static readonly DependencyProperty WidthProperty = Register("Width", double.NaN, (e, to) => Move(e, e, FrameworkElement.WidthProperty, to));
+
     /// <summary>How long a move takes, in milliseconds.</summary>
     public static readonly DependencyProperty MillisecondsProperty = DependencyProperty.RegisterAttached(
         "Milliseconds", typeof(double), typeof(Glide), new PropertyMetadata(620d));
@@ -58,6 +64,18 @@ public static class Glide
     /// <summary>Writes <see cref="FadeProperty"/>.</summary>
     public static void SetFade(DependencyObject element, double value) => element.SetValue(FadeProperty, value);
 
+    /// <summary>Reads <see cref="WidthProperty"/>.</summary>
+    public static double GetWidth(DependencyObject element) => (double)element.GetValue(WidthProperty);
+
+    /// <summary>Writes <see cref="WidthProperty"/>.</summary>
+    public static void SetWidth(DependencyObject element, double value) => element.SetValue(WidthProperty, value);
+
+    /// <summary>Reads <see cref="HeightProperty"/>.</summary>
+    public static double GetHeight(DependencyObject element) => (double)element.GetValue(HeightProperty);
+
+    /// <summary>Writes <see cref="HeightProperty"/>.</summary>
+    public static void SetHeight(DependencyObject element, double value) => element.SetValue(HeightProperty, value);
+
     /// <summary>Reads <see cref="MillisecondsProperty"/>.</summary>
     public static double GetMilliseconds(DependencyObject element) => (double)element.GetValue(MillisecondsProperty);
 
@@ -81,7 +99,8 @@ public static class Glide
 
     private static void Move(FrameworkElement element, IAnimatable target, DependencyProperty property, double to)
     {
-        if (!element.IsLoaded || !Animates)
+        // Not a number is "as tall as what is inside" (Height with no binding), which nothing moves to or from.
+        if (!element.IsLoaded || !Animates || double.IsNaN(to) || double.IsNaN((double)((DependencyObject)target).GetValue(property)))
         {
             target.BeginAnimation(property, null);
             ((DependencyObject)target).SetValue(property, to);

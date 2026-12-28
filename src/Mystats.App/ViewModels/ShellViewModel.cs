@@ -29,7 +29,11 @@ public enum AppPhase
 /// <param name="Title">The label.</param>
 /// <param name="Content">The view model the page shows.</param>
 /// <param name="Subtitle">The line under the page title.</param>
-public sealed record NavItem(AppPage Page, string Title, object Content, string Subtitle = "");
+public sealed record NavItem(AppPage Page, string Title, object Content, string Subtitle = "")
+{
+    /// <summary>The area of the page, whose state shows on the icon in the narrow menu; <c>null</c> for a page that is no area.</summary>
+    public AreaViewModel? Area => Content as AreaViewModel;
+}
 
 /// <summary>
 /// The window's brain: the startup sequence (connection string, database, data key, demonstration seed), the
@@ -79,7 +83,8 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         SitesViewModel sites,
         HealthViewModel health,
         SettingsViewModel settingsPage,
-        UpdateViewModel? updates = null)
+        UpdateViewModel? updates = null,
+        CalendarViewModel? calendar = null)
     {
         _settings = settings;
         _lastSettings = settings.Current;
@@ -98,6 +103,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         _areas = [finance, ai, sites, health];
         _connectedDatabase = settings.Current.EffectiveDatabaseName;
         _connectedDemo = settings.Current.DemoMode;
+        _isMenuNarrow = settings.Current.NarrowMenu;
 
         NavItems =
         [
@@ -105,6 +111,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
             new NavItem(AppPage.Finance, "Finanças", finance, "Saldo, gastos do mês e as próximas contas."),
             new NavItem(AppPage.Ai, "IA", ai, "Quanto você usou de cada assistente e quanto falta para o limite."),
             new NavItem(AppPage.Health, "Saúde", health, "Sono, atividade e treinos, do Google e do Strava."),
+            .. calendar is null ? Array.Empty<NavItem>() : [new NavItem(AppPage.Calendar, "Calendário", calendar, "Assinaturas, faturas e o que renova, no dia certo.")],
             new NavItem(AppPage.Settings, "Configurações", settingsPage, "O que o app busca e como ele se comporta."),
         ];
         SitesNav = new NavItem(AppPage.Sites, "Sites", sites, "Seus sites no ar, certificados e visitas.");
@@ -127,6 +134,14 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         settings.Changed += (_, _) => ui.Post(OnSettingsChanged);
         settingsPage.SecretChanged += (_, key) => OnSecretChanged(key);
     }
+
+    /// <summary>Whether the side menu shows only its icons, which leaves the room to the page. The choice is saved.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MenuToggleText))]
+    private bool _isMenuNarrow;
+
+    /// <summary>What the button of the side menu does.</summary>
+    public string MenuToggleText => IsMenuNarrow ? "Abrir a barra lateral" : "Minimizar a barra lateral";
 
     /// <summary>Hide-values state (the eye button).</summary>
     public DisplayState Display { get; }
@@ -250,6 +265,21 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Leaves the Sites space for the panel page that was open before it.</summary>
     [RelayCommand]
     private void BackToPanel() => SelectedNav = _lastPanelNav;
+
+    /// <summary>Narrows the side menu to its icons, or opens it again.</summary>
+    [RelayCommand]
+    private async Task ToggleMenuAsync()
+    {
+        IsMenuNarrow = !IsMenuNarrow;
+        try
+        {
+            await _settings.SaveAsync(_settings.Current with { NarrowMenu = IsMenuNarrow });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The menu still changes now; it is only not remembered for the next start.
+        }
+    }
 
     /// <summary>Runs the startup sequence. Never throws for the known failures: they become a phase.</summary>
     public async Task StartAsync()
@@ -438,9 +468,9 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         MystatsSettings settings = _settings.Current;
         MystatsSettings? previous = _lastSettings;
         _lastSettings = settings;
-        if (previous is not null && (settings with { Zoom = previous.Zoom }) == previous)
+        if (previous is not null && (settings with { Zoom = previous.Zoom, NarrowMenu = previous.NarrowMenu }) == previous)
         {
-            // Only the window zoom changed (Ctrl + mouse wheel): nothing to re-read.
+            // Only the window zoom (Ctrl + mouse wheel) or the width of the side menu changed: nothing to re-read.
             return;
         }
 

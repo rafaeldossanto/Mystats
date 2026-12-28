@@ -3,8 +3,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Mystats.App.ViewModels;
 
 /// <summary>
-/// An extra figure of the overview strip that is not an area of its own (for example sleep, which belongs to Health).
-/// It has the same members the strip template binds to on an <see cref="AreaViewModel"/>, and opens <see cref="Page"/>.
+/// An extra card of the overview that is not an area of its own (for example sleep, which belongs to Health).
+/// It has the same members the card template binds to on an <see cref="AreaViewModel"/>, and opens <see cref="Page"/>.
 /// </summary>
 public sealed partial class StripTile : ObservableObject
 {
@@ -41,6 +41,18 @@ public sealed partial class StripTile : ObservableObject
     /// <summary>How <see cref="CardTrend"/> is colored.</summary>
     [ObservableProperty]
     private Tone _cardTrendTone;
+
+    /// <summary>The lines the card shows while it is in the middle.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FirstLine))]
+    [NotifyPropertyChangedFor(nameof(SecondLine))]
+    private IReadOnlyList<CardLine> _cardLines = [];
+
+    /// <summary>The first of <see cref="CardLines"/>, or <c>null</c>.</summary>
+    public CardLine? FirstLine => CardLines.ElementAtOrDefault(0);
+
+    /// <summary>The second of <see cref="CardLines"/>, or <c>null</c>.</summary>
+    public CardLine? SecondLine => CardLines.ElementAtOrDefault(1);
 
     /// <summary>The recent series for the sparkline; empty to draw nothing.</summary>
     [ObservableProperty]

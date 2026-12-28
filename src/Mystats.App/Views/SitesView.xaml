@@ -20,8 +20,8 @@
     <DataTemplate x:Key="FactTemplate">
       <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,9">
         <Grid>
-          <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" FontSize="12.5" />
-          <TextBlock Text="{Binding Value}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right"
+          <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" />
+          <TextBlock Text="{Binding Value}" FontWeight="SemiBold" HorizontalAlignment="Right"
                      Foreground="{Binding Tone, Converter={StaticResource ToneBrush}}" />
         </Grid>
       </Border>
@@ -32,8 +32,8 @@
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="2*" />
-          <ColumnDefinition Width="12" />
-          <ColumnDefinition Width="*" MinWidth="290" />
+          <ColumnDefinition Width="34" />
+          <ColumnDefinition Width="*" MinWidth="250" />
         </Grid.ColumnDefinitions>
         <Border Style="{StaticResource Card}">
           <Grid>
@@ -43,8 +43,8 @@
             </Grid.ColumnDefinitions>
             <DockPanel>
               <TextBlock DockPanel.Dock="Top" Text="De onde acessam" Style="{StaticResource SectionTitle}" Margin="0" />
-              <TextBlock DockPanel.Dock="Top" Text="{Binding CountText}" Style="{StaticResource BigNumber}" Margin="0,4,0,0" />
-              <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap">
+              <TextBlock DockPanel.Dock="Top" Text="{Binding CountText}" Style="{StaticResource MidNumber}" Margin="0,4,0,0" />
+              <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" TextWrapping="Wrap">
                 <Run Text="{Binding TotalText, Mode=OneWay}" /><Run Text=" acessos em 30 dias" />
               </TextBlock>
               <TextBlock Text="{Binding Note}" Style="{StaticResource Caption}" TextWrapping="Wrap" MaxWidth="220"
@@ -55,15 +55,15 @@
           </Grid>
         </Border>
 
-        <Border Grid.Column="2" Style="{StaticResource Card}" Padding="10,16,10,10">
+        <Border Grid.Column="2" Style="{StaticResource Card}">
           <DockPanel>
-            <Grid DockPanel.Dock="Top" Margin="8,0,8,8">
+            <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
               <TextBlock Text="Países" Style="{StaticResource SectionTitle}" Margin="0" />
               <TextBlock Text="30 dias" Style="{StaticResource Caption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
-            <TextBlock DockPanel.Dock="Bottom" Text="{Binding MoreText}" Style="{StaticResource Caption}" Margin="8,4,8,2"
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding MoreText}" Style="{StaticResource Caption}" Margin="0,4,0,2"
                        Visibility="{Binding MoreText, Converter={StaticResource TextVisible}}" />
-            <ItemsControl ItemsSource="{Binding Top}" Focusable="False">
+            <ItemsControl ItemsSource="{Binding Top}" Margin="-8,0" Focusable="False">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <Button Style="{StaticResource RowButton}" Click="OnCountryClick" Tag="{Binding ElementName=Globe}"
@@ -75,11 +75,11 @@
                           <ColumnDefinition Width="Auto" />
                           <ColumnDefinition Width="42" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding Name}" FontSize="12.5" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="1" Text="{Binding ValueText}" FontSize="12.5" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="2" Text="{Binding ShareText}" Style="{StaticResource Caption}" FontSize="12.5" HorizontalAlignment="Right" />
+                        <TextBlock Text="{Binding Name}" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding ValueText}" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="2" Text="{Binding ShareText}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
                       </Grid>
-                      <ProgressBar Value="{Binding Share, Mode=OneWay}" Foreground="{StaticResource SitesBrush}" Background="{StaticResource Surface3Brush}" Margin="0,5,0,0" />
+                      <ProgressBar Value="{Binding Share, Mode=OneWay}" Style="{StaticResource DataBar}" Foreground="{StaticResource SitesDataBrush}" Margin="0,5,0,0" />
                     </StackPanel>
                   </Button>
                 </DataTemplate>
@@ -96,10 +96,10 @@
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="2*" />
-          <ColumnDefinition Width="12" />
-          <ColumnDefinition Width="*" MinWidth="290" />
+          <ColumnDefinition Width="34" />
+          <ColumnDefinition Width="*" MinWidth="250" />
         </Grid.ColumnDefinitions>
-        <Border x:Name="Pages" Style="{StaticResource Card}" Padding="18,16,18,10" Visibility="{Binding HasPages, Converter={StaticResource BoolVisible}}">
+        <Border x:Name="Pages" Style="{StaticResource Card}" Visibility="{Binding HasPages, Converter={StaticResource BoolVisible}}">
           <StackPanel>
             <Grid Margin="0,0,0,8">
               <TextBlock Text="Páginas mais vistas" Style="{StaticResource SectionTitle}" Margin="0" />
@@ -114,16 +114,16 @@
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="64" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Path}" FontSize="12.5" Margin="0,0,16,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
-                    <ProgressBar Grid.Column="1" Value="{Binding Share, Mode=OneWay}" Foreground="{StaticResource SitesBrush}" Background="{StaticResource Surface3Brush}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{Binding ValueText}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                    <TextBlock Text="{Binding Path}" Margin="0,0,16,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
+                    <ProgressBar Grid.Column="1" Value="{Binding Share, Mode=OneWay}" Style="{StaticResource DataBar}" Foreground="{StaticResource SitesDataBrush}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding ValueText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
         </Border>
-        <Border x:Name="Referrers" Grid.Column="2" Style="{StaticResource Card}" Padding="18,16,18,10" Visibility="{Binding HasReferrers, Converter={StaticResource BoolVisible}}">
+        <Border x:Name="Referrers" Grid.Column="2" Style="{StaticResource Card}" Visibility="{Binding HasReferrers, Converter={StaticResource BoolVisible}}">
           <StackPanel>
             <Grid Margin="0,0,0,8">
               <TextBlock Text="De onde vêm as visitas" Style="{StaticResource SectionTitle}" Margin="0"
@@ -140,11 +140,11 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="42" />
                       </Grid.ColumnDefinitions>
-                      <TextBlock Text="{Binding Name}" FontSize="12.5" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
-                      <TextBlock Grid.Column="1" Text="{Binding ValueText}" FontSize="12.5" FontWeight="SemiBold" />
-                      <TextBlock Grid.Column="2" Text="{Binding ShareText}" Style="{StaticResource Caption}" FontSize="12.5" HorizontalAlignment="Right" />
+                      <TextBlock Text="{Binding Name}" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                      <TextBlock Grid.Column="1" Text="{Binding ValueText}" FontWeight="SemiBold" />
+                      <TextBlock Grid.Column="2" Text="{Binding ShareText}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
                     </Grid>
-                    <ProgressBar Value="{Binding Share, Mode=OneWay}" Foreground="{StaticResource SitesBrush}" Background="{StaticResource Surface3Brush}" Margin="0,5,0,0" />
+                    <ProgressBar Value="{Binding Share, Mode=OneWay}" Style="{StaticResource DataBar}" Foreground="{StaticResource SitesDataBrush}" Margin="0,5,0,0" />
                   </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -168,24 +168,24 @@
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="2*" />
-          <ColumnDefinition Width="12" />
-          <ColumnDefinition Width="*" MinWidth="290" />
+          <ColumnDefinition Width="34" />
+          <ColumnDefinition Width="*" MinWidth="250" />
         </Grid.ColumnDefinitions>
         <Border Style="{StaticResource Card}">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Text="Lucro líquido das vendas por dia" Style="{StaticResource SectionTitle}" Margin="0" />
             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,4,0,8">
-              <TextBlock Text="{Binding NetText}" Style="{StaticResource BigNumber}" />
-              <TextBlock Text="em 30 dias, já sem taxas e devoluções da Stripe" Style="{StaticResource Caption}" FontSize="12.5" VerticalAlignment="Bottom" Margin="8,0,0,6" />
+              <TextBlock Text="{Binding NetText}" Style="{StaticResource MidNumber}" />
+              <TextBlock Text="em 30 dias, já sem taxas e devoluções da Stripe" Style="{StaticResource Caption}" VerticalAlignment="Bottom" Margin="8,0,0,6" />
             </StackPanel>
             <TextBlock DockPanel.Dock="Bottom" Text="{Binding DataContext.SalesProblem, RelativeSource={RelativeSource AncestorType=UserControl}}"
                        Style="{StaticResource Caption}" Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
                        Visibility="{Binding DataContext.SalesProblem, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource TextVisible}}" />
-            <c:ChartView Model="{Binding Chart}" Height="Auto" MinHeight="190"
+            <c:ChartView Model="{Binding Chart}" IsColumns="True" Height="Auto" MinHeight="190"
                          IsMasked="{Binding DataContext.Privacy.HideValues, RelativeSource={RelativeSource AncestorType=UserControl}}" />
           </DockPanel>
         </Border>
-        <Border Grid.Column="2" Style="{StaticResource Card}" Padding="18,16,18,8">
+        <Border Grid.Column="2" Style="{StaticResource Card}">
           <StackPanel>
             <Grid Margin="0,0,0,10">
               <TextBlock Text="Vendas" Style="{StaticResource SectionTitle}" Margin="0" />
@@ -211,51 +211,48 @@
       <!-- All sites. -->
       <ScrollViewer Style="{StaticResource PageScroll}" Visibility="{Binding HasSelected, Converter={StaticResource NotBoolVisible}}">
         <StackPanel Style="{StaticResource PageBody}">
-          <Border Style="{StaticResource KpiStrip}">
-            <ItemsControl ItemsSource="{Binding Summary}" ItemTemplate="{StaticResource KpiTemplate}" ItemsPanel="{StaticResource OneRow}"
-                          Tag="{StaticResource SitesColor}" Margin="0,0,-2,0" Focusable="False" />
-          </Border>
+          <c:PageHero Caption="{Binding CardCaption}" Number="{Binding CardHeadline}" Note="{Binding CardTrend}" Figures="{Binding Figures}" />
 
-          <Grid Margin="0,0,0,12">
+          <Grid Margin="0,0,0,34">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="2*" />
-              <ColumnDefinition Width="12" />
-              <ColumnDefinition Width="*" MinWidth="290" />
+              <ColumnDefinition Width="34" />
+              <ColumnDefinition Width="*" MinWidth="250" />
             </Grid.ColumnDefinitions>
-            <Border Style="{StaticResource Card}" Background="{Binding Converter={StaticResource AreaGradient}}">
+            <Border Style="{StaticResource Card}">
               <StackPanel>
                 <TextBlock Text="Visitas por dia, todos os sites" Style="{StaticResource SectionTitle}" Margin="0" ToolTip="Pessoas em navegadores: os robôs que dá para reconhecer ficam de fora." />
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
-                  <TextBlock Text="{Binding TotalVisits.TotalText}" Style="{StaticResource BigNumber}" />
-                  <TextBlock Text="em 30 dias" Style="{StaticResource Caption}" FontSize="12.5" VerticalAlignment="Bottom" Margin="8,0,0,6" />
-                  <TextBlock Text="{Binding TotalVisits.TrendText}" FontSize="12.5" VerticalAlignment="Bottom" Margin="14,0,0,6"
+                  <TextBlock Text="{Binding TotalVisits.TotalText}" Style="{StaticResource MidNumber}" />
+                  <TextBlock Text="em 30 dias" Style="{StaticResource Caption}" VerticalAlignment="Bottom" Margin="8,0,0,6" />
+                  <TextBlock Text="{Binding TotalVisits.TrendText}" VerticalAlignment="Bottom" Margin="14,0,0,6"
                              ToolTip="Os últimos 7 dias completos contra os 7 anteriores"
                              Foreground="{Binding TotalVisits.TrendTone, Converter={StaticResource ToneBrush}}" />
                 </StackPanel>
-                <c:ChartView Model="{Binding TotalVisits.Chart}" Height="196"
+                <c:ChartView Model="{Binding TotalVisits.Chart}" IsColumns="True" Height="230"
                              Visibility="{Binding TotalVisits.Chart.HasValues, Converter={StaticResource BoolVisible}}" />
-                <TextBlock Text="Sem dados de visitas ainda." Style="{StaticResource Caption}" FontSize="12.5"
+                <TextBlock Text="Sem dados de visitas ainda." Style="{StaticResource Caption}"
                            Visibility="{Binding TotalVisits.Chart.HasValues, Converter={StaticResource NotBoolVisible}}" />
               </StackPanel>
             </Border>
 
-            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="10,16,10,10">
+            <Border Grid.Column="2" Style="{StaticResource Card}">
               <StackPanel>
-                <Grid Margin="8,0,8,8">
+                <Grid Margin="0,0,0,8">
                   <TextBlock Text="Mais visitados" Style="{StaticResource SectionTitle}" Margin="0" />
                   <TextBlock Text="30 dias" Style="{StaticResource Caption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 </Grid>
-                <ItemsControl x:Name="Ranking" ItemsSource="{Binding Ranking}" Focusable="False">
+                <ItemsControl x:Name="Ranking" ItemsSource="{Binding Ranking}" Margin="-8,0" Focusable="False">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
                       <Button Style="{StaticResource RowButton}" Command="{Binding DataContext.OpenCommand, ElementName=Ranking}"
                               CommandParameter="{Binding Site}" AutomationProperties.Name="{Binding Site.Name}">
                         <StackPanel Margin="8,6,8,8">
                           <Grid>
-                            <TextBlock Text="{Binding Site.Name}" FontSize="12.5" Margin="0,0,60,0" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding ValueText}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            <TextBlock Text="{Binding Site.Name}" Margin="0,0,60,0" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding ValueText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
                           </Grid>
-                          <ProgressBar Value="{Binding Share, Mode=OneWay}" Foreground="{StaticResource SitesBrush}" Background="{StaticResource Surface3Brush}" Margin="0,6,0,0" />
+                          <ProgressBar Value="{Binding Share, Mode=OneWay}" Style="{StaticResource DataBar}" Foreground="{StaticResource SitesDataBrush}" Margin="0,6,0,0" />
                         </StackPanel>
                       </Button>
                     </DataTemplate>
@@ -265,16 +262,16 @@
             </Border>
           </Grid>
 
-          <ContentControl Content="{Binding Money}" ContentTemplate="{StaticResource MoneyTemplate}" Margin="0,0,0,12" Focusable="False"
+          <ContentControl Content="{Binding Money}" ContentTemplate="{StaticResource MoneyTemplate}" Margin="0,0,0,34" Focusable="False"
                           Visibility="{Binding Money.HasSales, Converter={StaticResource BoolVisible}}" />
 
-          <ContentControl Content="{Binding Origins}" ContentTemplate="{StaticResource OriginsTemplate}" Margin="0,0,0,12" Focusable="False"
+          <ContentControl Content="{Binding Origins}" ContentTemplate="{StaticResource OriginsTemplate}" Margin="0,0,0,34" Focusable="False"
                           Visibility="{Binding Origins.HasCountries, Converter={StaticResource BoolVisible}}" />
 
           <!-- The table of the filter and the search. -->
-          <Border Style="{StaticResource Card}" Padding="12,16,12,6">
+          <Border Style="{StaticResource Card}">
             <StackPanel>
-              <TextBlock Text="{Binding SelectedFilter.Title}" Style="{StaticResource SectionTitle}" Margin="10,0,0,10" />
+              <TextBlock Text="{Binding SelectedFilter.Title}" Style="{StaticResource SectionTitle}" />
               <Border Style="{StaticResource TableHead}">
                 <Grid>
                   <Grid.ColumnDefinitions>
@@ -319,7 +316,7 @@
                             <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Host, Mode=OneWay}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" />
                           </TextBlock>
                           <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{Binding State, Converter={StaticResource SiteBrush}}" />
+                            <c:StateMark State="{Binding State}" Margin="0,0,9,0" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding StateText}" VerticalAlignment="Center" />
                           </StackPanel>
                           <TextBlock Grid.Column="2" Text="{Binding LatencyText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -328,7 +325,7 @@
                                      Foreground="{Binding CertificateTone, Converter={StaticResource ToneBrush}}" />
                           <TextBlock Grid.Column="5" Text="{Binding VisitsTodayText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                           <StackPanel Grid.Column="6" Orientation="Horizontal" HorizontalAlignment="Right">
-                            <c:MiniBars Values="{Binding Spark}" Stroke="{StaticResource SitesColor}" Width="50" Height="16" VerticalAlignment="Center" />
+                            <c:MiniBars Values="{Binding Spark}" Stroke="{Binding Color, Source={StaticResource SitesDataBrush}}" Width="50" Height="16" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding Visits30DaysText}" FontWeight="SemiBold" MinWidth="50" TextAlignment="Right" VerticalAlignment="Center" />
                           </StackPanel>
                           <TextBlock Grid.Column="7" Text="{Binding Money.NetText}" Width="116" FontWeight="SemiBold" TextAlignment="Right" TextTrimming="CharacterEllipsis"
@@ -339,7 +336,7 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <TextBlock Text="Nenhum site encontrado." Style="{StaticResource Caption}" FontSize="12.5" Margin="10,12"
+              <TextBlock Text="Nenhum site encontrado." Style="{StaticResource Caption}" Margin="10,12"
                          Visibility="{Binding HasNoMatch, Converter={StaticResource BoolVisible}}" />
             </StackPanel>
           </Border>
@@ -349,35 +346,32 @@
       <!-- One site. -->
       <ScrollViewer Style="{StaticResource PageScroll}" Visibility="{Binding HasSelected, Converter={StaticResource BoolVisible}}">
         <StackPanel Style="{StaticResource PageBody}" DataContext="{Binding Selected}">
-          <Border Style="{StaticResource KpiStrip}">
-            <ItemsControl ItemsSource="{Binding Stats}" ItemTemplate="{StaticResource KpiTemplate}" ItemsPanel="{StaticResource OneRow}"
-                          Tag="{StaticResource SitesColor}" Margin="0,0,-2,0" Focusable="False" />
-          </Border>
+          <c:PageHero Caption="{Binding Main.Label}" Number="{Binding Main.Value}" Note="{Binding Main.Caption}" NoteTone="{Binding Main.Tone}" Figures="{Binding Figures}" />
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="2*" />
-              <ColumnDefinition Width="12" />
-              <ColumnDefinition Width="*" MinWidth="290" />
+              <ColumnDefinition Width="34" />
+              <ColumnDefinition Width="*" MinWidth="250" />
             </Grid.ColumnDefinitions>
-            <Border Style="{StaticResource Card}" Background="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource AreaGradient}}">
+            <Border Style="{StaticResource Card}">
               <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="Visitas por dia" Style="{StaticResource SectionTitle}" Margin="0" ToolTip="Pessoas em navegadores: os robôs que dá para reconhecer ficam de fora." />
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,4,0,8">
-                  <TextBlock Text="{Binding Visits.TotalText}" Style="{StaticResource BigNumber}" />
-                  <TextBlock Text="em 30 dias" Style="{StaticResource Caption}" FontSize="12.5" VerticalAlignment="Bottom" Margin="8,0,0,6" />
-                  <TextBlock Text="{Binding Visits.TrendText}" FontSize="12.5" VerticalAlignment="Bottom" Margin="14,0,0,6"
+                  <TextBlock Text="{Binding Visits.TotalText}" Style="{StaticResource MidNumber}" />
+                  <TextBlock Text="em 30 dias" Style="{StaticResource Caption}" VerticalAlignment="Bottom" Margin="8,0,0,6" />
+                  <TextBlock Text="{Binding Visits.TrendText}" VerticalAlignment="Bottom" Margin="14,0,0,6"
                              ToolTip="Os últimos 7 dias completos contra os 7 anteriores"
                              Foreground="{Binding Visits.TrendTone, Converter={StaticResource ToneBrush}}" />
                 </StackPanel>
-                <TextBlock DockPanel.Dock="Top" Text="Sem dados de visitas deste site ainda." Style="{StaticResource Caption}" FontSize="12.5"
+                <TextBlock DockPanel.Dock="Top" Text="Sem dados de visitas deste site ainda." Style="{StaticResource Caption}"
                            Visibility="{Binding Visits.Chart.HasValues, Converter={StaticResource NotBoolVisible}}" />
                 <!-- As tall as the two cards beside it. -->
-                <c:ChartView Model="{Binding Visits.Chart}" Height="Auto" MinHeight="260"
+                <c:ChartView Model="{Binding Visits.Chart}" IsColumns="True" Height="Auto" MinHeight="260"
                              Visibility="{Binding Visits.Chart.HasValues, Converter={StaticResource BoolVisible}}" />
               </DockPanel>
             </Border>
             <StackPanel Grid.Column="2">
-            <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="18,16,18,8">
+            <Border Style="{StaticResource Card}" Margin="0,0,0,34">
               <StackPanel>
                 <TextBlock Text="Detalhes" Style="{StaticResource SectionTitle}" />
                 <ItemsControl ItemsSource="{Binding Facts}" ItemTemplate="{StaticResource FactTemplate}" Focusable="False" />
@@ -395,9 +389,9 @@
                           <ColumnDefinition Width="*" />
                           <ColumnDefinition Width="58" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding DayText}" Style="{StaticResource Caption}" FontSize="12.5" />
-                        <ProgressBar Grid.Column="1" Value="{Binding Share, Mode=OneWay}" Foreground="{StaticResource SitesBrush}" Background="{StaticResource Surface3Brush}" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="2" Text="{Binding ValueText}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                        <TextBlock Text="{Binding DayText}" Style="{StaticResource Caption}" />
+                        <ProgressBar Grid.Column="1" Value="{Binding Share, Mode=OneWay}" Style="{StaticResource DataBar}" Foreground="{StaticResource SitesDataBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding ValueText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
                       </Grid>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
@@ -406,11 +400,11 @@
             </Border>
             </StackPanel>
           </Grid>
-          <ContentControl Content="{Binding Money}" ContentTemplate="{StaticResource MoneyTemplate}" Margin="0,12,0,0" Focusable="False"
+          <ContentControl Content="{Binding Money}" ContentTemplate="{StaticResource MoneyTemplate}" Margin="0,34,0,0" Focusable="False"
                           Visibility="{Binding Money.HasSales, Converter={StaticResource BoolVisible}}" />
-          <ContentControl Content="{Binding Reading}" ContentTemplate="{StaticResource ReadingTemplate}" Margin="0,12,0,0" Focusable="False"
+          <ContentControl Content="{Binding Reading}" ContentTemplate="{StaticResource ReadingTemplate}" Margin="0,34,0,0" Focusable="False"
                           Visibility="{Binding Reading.HasAny, Converter={StaticResource BoolVisible}}" />
-          <ContentControl Content="{Binding Origins}" ContentTemplate="{StaticResource OriginsTemplate}" Margin="0,12,0,0" Focusable="False"
+          <ContentControl Content="{Binding Origins}" ContentTemplate="{StaticResource OriginsTemplate}" Margin="0,34,0,0" Focusable="False"
                           Visibility="{Binding Origins.HasCountries, Converter={StaticResource BoolVisible}}" />
         </StackPanel>
       </ScrollViewer>

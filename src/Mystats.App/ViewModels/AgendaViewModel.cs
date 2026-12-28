@@ -11,14 +11,19 @@ namespace Mystats.App.ViewModels;
 /// <param name="WhenText"><c>hoje</c>, <c>amanhã</c>, <c>em 7 dias</c>.</param>
 /// <param name="Title">What happens: <c>Fatura do Banco Exemplo · Cartão</c>.</param>
 /// <param name="Detail">One more fact: the amount (masked while values are hidden) or the time.</param>
-public sealed record AgendaRow(AppPage Page, string DateText, string WhenText, string Title, string Detail);
+/// <param name="Day">The day itself, for the calendar.</param>
+public sealed record AgendaRow(AppPage Page, string DateText, string WhenText, string Title, string Detail, DateOnly Day);
 
 /// <summary>
-/// The "Próximos dias" card of the overview: bills, AI limits and cycles, certificates, from the overviews the areas already
+/// The "Próximos dias" card of the overview and the dates of the Calendar page: bills, AI limits and cycles, certificates, from the overviews the areas already
 /// read (<see cref="AgendaRules"/>). It follows every read of those areas and the eye button. All members assume the UI thread.
 /// </summary>
 public sealed partial class AgendaViewModel : ObservableObject
 {
+    // The Calendar page looks further than the overview, and cuts nothing.
+    private const int CalendarDays = 92;
+    private const int CalendarItems = 100;
+
     private readonly FinanceViewModel _finance;
     private readonly AiViewModel _ai;
     private readonly SitesViewModel _sites;
@@ -52,6 +57,14 @@ public sealed partial class AgendaViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasItems))]
     private IReadOnlyList<AgendaRow> _items = [];
 
+    /// <summary>Every date of the next three months, soonest first, for the calendar.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDates))]
+    private IReadOnlyList<AgendaRow> _dates = [];
+
+    /// <summary>Whether the calendar has a date to mark.</summary>
+    public bool HasDates => Dates.Count > 0;
+
     /// <summary>Whether there is anything coming; without it the card leaves its room to the alerts.</summary>
     public bool HasItems => Items.Count > 0;
 
@@ -60,6 +73,9 @@ public sealed partial class AgendaViewModel : ObservableObject
     {
         string today = DayKey.Today(_time);
         Items = AgendaRules.Build(_finance.Snapshot, _ai.Snapshot, _sites.Snapshot, _time)
+            .Select(item => Row(item, today))
+            .ToList();
+        Dates = AgendaRules.Build(_finance.Snapshot, _ai.Snapshot, _sites.Snapshot, _time, CalendarDays, CalendarItems)
             .Select(item => Row(item, today))
             .ToList();
     }
@@ -83,6 +99,6 @@ public sealed partial class AgendaViewModel : ObservableObject
             AgendaKind.AiCycleEnd => (AppPage.Ai, $"Ciclo do {provider} renova", time),
             _ => (AppPage.Sites, $"Certificado de {item.Subject} vence", "renove antes"),
         };
-        return new AgendaRow(page, PtBr.WeekdayDay(date), when, title, detail);
+        return new AgendaRow(page, PtBr.WeekdayDay(date), when, title, detail, date);
     }
 }

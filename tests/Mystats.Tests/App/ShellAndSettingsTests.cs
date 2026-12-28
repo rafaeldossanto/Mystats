@@ -29,9 +29,12 @@ public class ShellViewModelTests
             Sink = new FakeAlertSink();
             Alerts = new AlertsViewModel(finance, ai, sites, health, H.Hub, H.Settings, H.Time, [], Sink, H.Navigation);
             SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), new FakeStravaAccount(), H.Control, H.RemoteSignOut, new SiteKeyStore(H.Vault), new FakeSalesKeyCheck(), new PaymentKeyStore(H.Vault), new FakePaymentKeyCheck());
+            var agenda = new AgendaViewModel(finance, ai, sites, H.Display, H.Time);
+            var subscriptions = new SubscriptionsViewModel(new FakeSubscriptionQuery(FakeSubscriptionQuery.Sample()), H.Display, finance, H.Time);
             Shell = new ShellViewModel(
                 H.Settings, H.Secrets, Connector, H.Control, H.Hub, new SyncDispatcher(), H.Time, Clipboard, H.Navigation, H.Display,
-                new OverviewViewModel(finance, ai, sites, health, Alerts, H.Navigation), finance, ai, sites, health, SettingsPage);
+                new OverviewViewModel(finance, ai, sites, health, Alerts, H.Navigation), finance, ai, sites, health, SettingsPage,
+                calendar: new CalendarViewModel(subscriptions, agenda, H.Navigation));
         }
 
         public Harness H { get; }
@@ -51,6 +54,43 @@ public class ShellViewModelTests
         public SettingsViewModel SettingsPage { get; }
 
         public ShellViewModel Shell { get; }
+    }
+
+    [Fact]
+    public void The_menu_has_the_calendar_between_the_areas_and_the_settings() =>
+        Assert.Equal(["Visão geral", "Finanças", "IA", "Saúde", "Calendário", "Configurações"], new Rig().Shell.NavItems.Select(n => n.Title));
+
+    [Fact]
+    public async Task The_narrow_menu_is_remembered_and_reads_nothing_again()
+    {
+        var rig = new Rig();
+        await rig.Shell.StartAsync();
+        Assert.False(rig.Shell.IsMenuNarrow);
+        Assert.Equal("Minimizar a barra lateral", rig.Shell.MenuToggleText);
+        int reads = rig.Finance.Calls;
+
+        await rig.Shell.ToggleMenuCommand.ExecuteAsync(null);
+
+        Assert.True(rig.Shell.IsMenuNarrow);
+        Assert.Equal("Abrir a barra lateral", rig.Shell.MenuToggleText);
+        Assert.True(rig.H.Settings.Current.NarrowMenu);
+        Assert.Equal(reads, rig.Finance.Calls);
+
+        await rig.Shell.ToggleMenuCommand.ExecuteAsync(null);
+        Assert.False(rig.H.Settings.Current.NarrowMenu);
+    }
+
+    [Fact]
+    public void The_menu_opens_as_it_was_left() =>
+        Assert.True(new Rig(settings: new MystatsSettings { NarrowMenu = true }).Shell.IsMenuNarrow);
+
+    [Fact]
+    public void Only_an_area_has_a_state_to_show_on_its_icon()
+    {
+        ShellViewModel shell = new Rig().Shell;
+
+        Assert.Equal([AppPage.Finance, AppPage.Ai, AppPage.Health], shell.NavItems.Where(n => n.Area is not null).Select(n => n.Page));
+        Assert.NotNull(shell.SitesNav.Area);
     }
 
     [Fact]

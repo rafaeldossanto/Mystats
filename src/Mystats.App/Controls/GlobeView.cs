@@ -41,7 +41,7 @@ public sealed class GlobeView : FrameworkElement
     /// <summary>The color of the points.</summary>
     public static readonly DependencyProperty StrokeProperty = DependencyProperty.Register(
         nameof(Stroke), typeof(Color), typeof(GlobeView),
-        new FrameworkPropertyMetadata(Color.FromRgb(0x38, 0xB6, 0xF0), FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(Color.FromRgb(0x62, 0xAF, 0xFF), FrameworkPropertyMetadataOptions.AffectsRender));
 
     private readonly DispatcherTimer _timer;
     private WriteableBitmap? _land;
@@ -280,7 +280,7 @@ public sealed class GlobeView : FrameworkElement
         glow.Freeze();
         context.DrawEllipse(glow, null, middle, radius + 8, radius + 8);
 
-        var sea = new RadialGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x45), Color.FromRgb(0x0C, 0x13, 0x21))
+        var sea = new RadialGradientBrush(Color.FromRgb(0x33, 0x2A, 0x24), Color.FromRgb(0x14, 0x10, 0x0D))
         {
             GradientOrigin = new Point(0.36, 0.3),
             Center = new Point(0.44, 0.4),
@@ -355,7 +355,7 @@ public sealed class GlobeView : FrameworkElement
         }
 
         Color color = Stroke;
-        var ring = new Pen(new SolidColorBrush(Color.FromArgb(0xB0, 0x0C, 0x13, 0x21)), 1);
+        var ring = new Pen(new SolidColorBrush(Color.FromArgb(0xB0, 0x0D, 0x0A, 0x08)), 1);
         ring.Freeze();
         (GlobePoint Point, Point At)? label = null;
         double nearest = 14;

@@ -7,16 +7,18 @@ using Mystats.App.ViewModels;
 namespace Mystats.App.Controls;
 
 /// <summary>
-/// Draws a <see cref="ChartModel"/>: lines for daily series (net worth, health, visits) and columns of small squares for
-/// comparisons (spending by category, tokens per day). The values are on the right, the labels under the plot, and the mouse
-/// shows the day it is over with the exact values. The view models stay free of chart types.
+/// Draws a <see cref="ChartModel"/>: lines for levels (net worth, a heart rate) and for several series at once, columns from
+/// zero for counts (visits, steps, tokens). The values are on the left, the labels under the plot, and the mouse shows the day
+/// it is over with the exact values. The view models stay free of chart types.
 /// </summary>
 public sealed class ChartView : FrameworkElement
 {
-    private const double LabelSize = 11;
-    private const double Cell = 6;
-    private const double CellGap = 2;
-    private const double MaxColumnCells = 6;
+    private const double LabelSize = 12.5;
+    private const double MaxColumn = 24;
+    private const double ColumnGap = 2;
+    private const double ColumnCorner = 4;
+    private const double DotSize = 5;
+    private const double GlowSize = 14;
 
     /// <summary>What to draw.</summary>
     public static readonly DependencyProperty ModelProperty = DependencyProperty.Register(
@@ -118,7 +120,8 @@ public sealed class ChartView : FrameworkElement
         List<FormattedText> ticks = scale.Ticks.Select(t => Text(model.Format(t), LabelSize, Theme("MutedBrush"))).ToList();
         bool legend = ShowsLegend && model.Series.Count > 1;
         double bottom = LabelSize + 12 + (legend ? 22 : 0);
-        _plot = new Rect(2, 8, Math.Max(10, ActualWidth - ticks.Max(t => t.Width) - 14), Math.Max(10, ActualHeight - bottom - 8));
+        double axis = ticks.Max(t => t.Width) + 12;
+        _plot = new Rect(axis, 8, Math.Max(10, ActualWidth - axis - 2), Math.Max(10, ActualHeight - bottom - 8));
 
         DrawAxis(drawingContext, scale, ticks);
         if (IsColumns)
@@ -175,34 +178,27 @@ public sealed class ChartView : FrameworkElement
 
     private void DrawAxis(DrawingContext context, ChartScale scale, List<FormattedText> ticks)
     {
-        var dots = new Pen(Theme("GridBrush"), 1) { DashStyle = new DashStyle([1, 4], 0) };
-        dots.Freeze();
+        var line = new Pen(Theme("HairlineBrush"), 1);
+        line.Freeze();
         for (int i = 0; i < ticks.Count; i++)
         {
             double y = Math.Round(Y(scale.Ticks[i], scale)) + 0.5;
-            context.DrawLine(dots, new Point(_plot.Left, y), new Point(_plot.Right, y));
-            context.DrawText(ticks[i], new Point(ActualWidth - ticks[i].Width, y - (ticks[i].Height / 2)));
+            context.DrawLine(line, new Point(_plot.Left, y), new Point(_plot.Right, y));
+            context.DrawText(ticks[i], new Point(_plot.Left - 12 - ticks[i].Width, y - (ticks[i].Height / 2)));
         }
     }
 
-    /// <summary>The labels under the plot: as many as fit, always with the last one on a line chart (today).</summary>
+    /// <summary>The labels under the plot: as many as fit, always with the last one (today).</summary>
     private void DrawLabels(DrawingContext context, ChartModel model)
     {
         int count = model.Labels.Count;
         List<FormattedText> labels = model.Labels.Select(l => Text(l, LabelSize, Theme("MutedBrush"))).ToList();
         double slot = _plot.Width / count;
-        int step = IsColumns ? 1 : Math.Max(1, (int)Math.Ceiling((labels.Max(l => l.Width) + 26) / slot));
+        int step = Math.Max(1, (int)Math.Ceiling((labels.Max(l => l.Width) + (count <= 7 ? 4 : 26)) / slot));
         for (int i = count - 1; i >= 0; i -= step)
         {
             FormattedText label = labels[i];
-            if (IsColumns)
-            {
-                label.MaxTextWidth = Math.Max(8, slot - 4);
-                label.MaxLineCount = 1;
-                label.Trimming = TextTrimming.CharacterEllipsis;
-            }
-
-            double x = Math.Clamp(X(i, count) - (label.Width / 2), 0, Math.Max(0, _plot.Right - label.Width));
+            double x = Math.Clamp(X(i, count) - (label.Width / 2), _plot.Left, Math.Max(_plot.Left, _plot.Right - label.Width));
             context.DrawText(label, new Point(x, _plot.Bottom + 9));
         }
     }
@@ -214,55 +210,52 @@ public sealed class ChartView : FrameworkElement
         foreach (ChartSeries series in model.Series)
         {
             FormattedText name = Text(series.Name, LabelSize, Theme("MutedBrush"));
-            context.DrawRoundedRectangle(Solid(ColorOf(series)), null, new Rect(x, y + 3, 8, 8), 2.5, 2.5);
-            context.DrawText(name, new Point(x + 13, y));
-            x += name.Width + 30;
+            context.DrawRoundedRectangle(Solid(ColorOf(series)), null, new Rect(x, y + 4, 10, 10), 3, 3);
+            context.DrawText(name, new Point(x + 17, y));
+            x += name.Width + 35;
         }
     }
 
     private void DrawLines(DrawingContext context, ChartModel model, ChartScale scale)
     {
-        // One series gets a wash under it; with several the washes would mix, so they stay faint.
-        byte wash = model.Series.Count == 1 ? (byte)0x5A : (byte)0x1E;
         foreach (ChartSeries series in model.Series)
         {
             Color color = ColorOf(series);
             var pen = new Pen(Solid(color), 2) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
             pen.Freeze();
-            // The wash starts at zero, so a day under it hangs down from the zero line instead of standing on the bottom.
+            // The wash goes to zero, so a day under it hangs down from the zero line instead of standing on the bottom.
             double zero = Y(Math.Clamp(0, scale.Min, scale.Max), scale);
-            LinearGradientBrush fill = Wash(color, wash, zero);
+            SolidColorBrush wash = Solid(color, 0x1A);
             Point? last = null;
             foreach (List<Point> run in Runs(series.Values, model.Labels.Count, scale))
             {
                 last = run[^1];
                 if (run.Count > 1)
                 {
-                    context.DrawGeometry(fill, null, Curve(run, zero));
-                    context.DrawGeometry(null, pen, Curve(run, null));
+                    // With several series the washes would mix.
+                    if (model.Series.Count == 1)
+                    {
+                        context.DrawGeometry(wash, null, Path(run, zero));
+                    }
+
+                    context.DrawGeometry(null, pen, Path(run, null));
                 }
             }
 
             if (last is { } end)
             {
-                context.DrawEllipse(Theme("SheetBrush"), pen, end, 4, 4);
+                DrawDot(context, color, end);
             }
         }
     }
 
-    /// <summary>The colour that fades towards the zero line, from both sides when the axis goes below it.</summary>
-    private LinearGradientBrush Wash(Color color, byte wash, double zero)
+    /// <summary>A day of a line: a dot with the light it throws around it.</summary>
+    private static void DrawDot(DrawingContext context, Color color, Point at)
     {
-        Color full = Color.FromArgb(wash, color.R, color.G, color.B);
-        Color none = Color.FromArgb(0, color.R, color.G, color.B);
-        LinearGradientBrush brush = zero >= _plot.Bottom
-            ? new LinearGradientBrush(full, none, 90)
-            : new LinearGradientBrush([new GradientStop(full, 0), new GradientStop(none, (zero - _plot.Top) / _plot.Height), new GradientStop(full, 1)], _plot.TopLeft, _plot.BottomLeft)
-            {
-                MappingMode = BrushMappingMode.Absolute,
-            };
-        brush.Freeze();
-        return brush;
+        var glow = new RadialGradientBrush(Color.FromArgb(0x99, color.R, color.G, color.B), Color.FromArgb(0, color.R, color.G, color.B));
+        glow.Freeze();
+        context.DrawEllipse(glow, null, at, GlowSize, GlowSize);
+        context.DrawEllipse(Solid(color), null, at, DotSize, DotSize);
     }
 
     /// <summary>The points of a series, split where a day has no value.</summary>
@@ -289,42 +282,17 @@ public sealed class ChartView : FrameworkElement
         return runs;
     }
 
-    /// <summary>A smooth line that never goes past its points (monotone cubic), closed down to <paramref name="floor"/> for the wash.</summary>
-    private static StreamGeometry Curve(IReadOnlyList<Point> points, double? floor)
+    /// <summary>The line through the points, closed down to <paramref name="floor"/> for the wash.</summary>
+    private static StreamGeometry Path(List<Point> points, double? floor)
     {
-        int n = points.Count;
-        var slopes = new double[n];
-        for (int i = 1; i < n - 1; i++)
-        {
-            double before = (points[i].Y - points[i - 1].Y) / (points[i].X - points[i - 1].X);
-            double after = (points[i + 1].Y - points[i].Y) / (points[i + 1].X - points[i].X);
-            slopes[i] = before * after <= 0 ? 0 : 2 * before * after / (before + after);
-        }
-
-        slopes[0] = EndSlope((points[1].Y - points[0].Y) / (points[1].X - points[0].X), slopes[1]);
-        slopes[^1] = EndSlope((points[^1].Y - points[^2].Y) / (points[^1].X - points[^2].X), slopes[^2]);
-
         var geometry = new StreamGeometry();
         using (StreamGeometryContext context = geometry.Open())
         {
-            context.BeginFigure(floor is { } y ? new Point(points[0].X, y) : points[0], floor.HasValue, floor.HasValue);
-            if (floor.HasValue)
+            context.BeginFigure(points[0], floor.HasValue, floor.HasValue);
+            context.PolyLineTo(points.GetRange(1, points.Count - 1), true, true);
+            if (floor is { } y)
             {
-                context.LineTo(points[0], false, false);
-            }
-
-            for (int i = 1; i < n; i++)
-            {
-                double third = (points[i].X - points[i - 1].X) / 3;
-                context.BezierTo(
-                    new Point(points[i - 1].X + third, points[i - 1].Y + (slopes[i - 1] * third)),
-                    new Point(points[i].X - third, points[i].Y - (slopes[i] * third)),
-                    points[i], true, true);
-            }
-
-            if (floor is { } bottom)
-            {
-                context.LineTo(new Point(points[^1].X, bottom), false, false);
+                context.PolyLineTo([new Point(points[^1].X, y), new Point(points[0].X, y)], false, false);
             }
         }
 
@@ -332,53 +300,53 @@ public sealed class ChartView : FrameworkElement
         return geometry;
     }
 
-    /// <summary>The slope at an end of the curve, from its first two segments, kept within what does not overshoot.</summary>
-    private static double EndSlope(double first, double next)
-    {
-        double slope = ((3 * first) - next) / 2;
-        return slope * first <= 0 ? 0 : Math.Abs(slope) > Math.Abs(3 * first) ? 3 * first : slope;
-    }
-
-    /// <summary>
-    /// Columns made of small squares, lit up to the value and fading towards the axis. The squares round the value up to the next
-    /// row; the exact one is under the mouse.
-    /// </summary>
+    /// <summary>Columns from zero, rounded on the side away from it. A day without a value leaves its place empty.</summary>
     private void DrawColumns(DrawingContext context, ChartModel model, ChartScale scale)
     {
         int count = model.Labels.Count;
         int groups = model.Series.Count;
         double slot = _plot.Width / count;
-        double room = Math.Max(Cell, ((slot * 0.72) - ((groups - 1) * 4)) / groups);
-        int across = (int)Math.Clamp(Math.Floor((room + CellGap) / (Cell + CellGap)), 1, MaxColumnCells);
-        double column = (across * (Cell + CellGap)) - CellGap;
-        double group = (groups * column) + ((groups - 1) * 4);
-        int rows = Math.Max(1, (int)Math.Floor((_plot.Height + CellGap) / (Cell + CellGap)));
+        double column = Math.Clamp(((slot - ColumnGap) / groups) - (groups > 1 ? ColumnGap : 0), 1, MaxColumn);
+        double group = (groups * column) + ((groups - 1) * ColumnGap);
+        double zero = Y(Math.Clamp(0, scale.Min, scale.Max), scale);
         for (int s = 0; s < groups; s++)
         {
-            Color color = ColorOf(model.Series[s]);
-            SolidColorBrush[] shades = Enumerable.Range(0, rows).Select(r => Solid(color, (byte)(0x78 + (0x87 * r / Math.Max(1, rows - 1))))).ToArray();
+            SolidColorBrush brush = Solid(ColorOf(model.Series[s]));
             for (int i = 0; i < Math.Min(count, model.Series[s].Values.Count); i++)
             {
-                if (model.Series[s].Values[i] is not > 0)
+                if (model.Series[s].Values[i] is not { } value || value == 0)
                 {
                     continue;
                 }
 
-                int lit = Math.Clamp((int)Math.Ceiling((scale.Position(model.Series[s].Values[i]!.Value) * rows) - 1e-6), 1, rows);
-                double left = X(i, count) - (group / 2) + (s * (column + 4));
-                for (int row = 0; row < lit; row++)
-                {
-                    double y = _plot.Bottom - ((row + 1) * (Cell + CellGap)) + CellGap;
-                    for (int c = 0; c < across; c++)
-                    {
-                        context.DrawRoundedRectangle(shades[row + rows - lit], null, new Rect(left + (c * (Cell + CellGap)), y, Cell, Cell), 1.5, 1.5);
-                    }
-                }
+                double left = X(i, count) - (group / 2) + (s * (column + ColumnGap));
+                context.DrawGeometry(brush, null, Column(left, column, zero, Y(value, scale)));
             }
         }
     }
 
-    /// <summary>The day under the mouse: a dashed line and a dot on each series, and a small card with the exact values.</summary>
+    private static StreamGeometry Column(double left, double width, double zero, double end)
+    {
+        double tall = Math.Abs(zero - end);
+        double corner = Math.Min(ColumnCorner, Math.Min(tall, width / 2));
+        double inner = end < zero ? end + corner : end - corner;
+        SweepDirection turn = end < zero ? SweepDirection.Clockwise : SweepDirection.Counterclockwise;
+        var geometry = new StreamGeometry();
+        using (StreamGeometryContext context = geometry.Open())
+        {
+            context.BeginFigure(new Point(left, zero), true, true);
+            context.LineTo(new Point(left, inner), false, false);
+            context.ArcTo(new Point(left + corner, end), new Size(corner, corner), 0, false, turn, false, false);
+            context.LineTo(new Point(left + width - corner, end), false, false);
+            context.ArcTo(new Point(left + width, inner), new Size(corner, corner), 0, false, turn, false, false);
+            context.LineTo(new Point(left + width, zero), false, false);
+        }
+
+        geometry.Freeze();
+        return geometry;
+    }
+
+    /// <summary>The day under the mouse: a line and a dot on each series, and a small card with the exact values.</summary>
     private void DrawHover(DrawingContext context, ChartModel model, ChartScale scale)
     {
         double x = X(_hover, model.Labels.Count);
@@ -388,36 +356,36 @@ public sealed class ChartView : FrameworkElement
         {
             double? value = _hover < series.Values.Count ? series.Values[_hover] : null;
             rows.Add((
-                ColorOf(series), Text(series.Name, 12, Theme("MutedBrush")),
-                Text(value is { } v ? format(v) : Formatting.PtBr.Missing, 12, Theme("TextBrush"), bold: true)));
+                ColorOf(series), Text(series.Name, 13, Theme("SoftInkBrush")),
+                Text(value is { } v ? format(v) : Formatting.PtBr.Missing, 13, Theme("InkBrush"), bold: true)));
         }
 
         if (!IsColumns)
         {
-            var line = new Pen(Theme("MutedBrush"), 1) { DashStyle = new DashStyle([3, 3], 0) };
+            var line = new Pen(Theme("BorderBrush"), 1);
             line.Freeze();
             context.DrawLine(line, new Point(x, _plot.Top), new Point(x, _plot.Bottom));
             foreach (ChartSeries series in model.Series)
             {
                 if (_hover < series.Values.Count && series.Values[_hover] is { } value)
                 {
-                    context.DrawEllipse(Theme("SheetBrush"), new Pen(Solid(ColorOf(series)), 2), new Point(x, Y(value, scale)), 4, 4);
+                    DrawDot(context, ColorOf(series), new Point(x, Y(value, scale)));
                 }
             }
         }
 
         const double pad = 12;
-        FormattedText title = Text(model.Labels[_hover], 11.5, Theme("MutedBrush"));
+        FormattedText title = Text(model.Labels[_hover], 12.5, Theme("SoftInkBrush"));
         double width = Math.Max(title.Width, rows.Max(r => r.Name.Width + r.Value.Width + 34)) + (2 * pad);
         double height = (2 * pad) - 4 + 18 + (rows.Count * 19);
         double left = x + 14 + width > ActualWidth ? Math.Max(0, x - 14 - width) : x + 14;
         double top = Math.Clamp(_plot.Top + 4, 0, Math.Max(0, ActualHeight - height));
-        context.DrawRoundedRectangle(Theme("TipBrush"), new Pen(Theme("BorderBrush"), 1), new Rect(left, top, width, height), 10, 10);
+        context.DrawRoundedRectangle(Theme("LightBrush"), null, new Rect(left, top, width, height), 9, 9);
         context.DrawText(title, new Point(left + pad, top + pad - 2));
         for (int i = 0; i < rows.Count; i++)
         {
             double y = top + pad + 17 + (i * 19);
-            context.DrawRoundedRectangle(Solid(rows[i].Color), null, new Rect(left + pad, y + 4, 8, 8), 2.5, 2.5);
+            context.DrawRoundedRectangle(Solid(rows[i].Color), null, new Rect(left + pad, y + 5, 8, 8), 2.5, 2.5);
             context.DrawText(rows[i].Name, new Point(left + pad + 14, y));
             context.DrawText(rows[i].Value, new Point(left + width - pad - rows[i].Value.Width, y));
         }

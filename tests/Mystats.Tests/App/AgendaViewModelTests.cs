@@ -56,6 +56,31 @@ public class AgendaViewModelTests
     }
 
     [Fact]
+    public async Task The_calendar_page_marks_the_other_dates_beside_the_subscriptions()
+    {
+        var rig = new Rig();
+        var subscriptions = new SubscriptionsViewModel(new FakeSubscriptionQuery(FakeSubscriptionQuery.Sample()), rig.H.Display, rig.Finance, rig.H.Time);
+        var calendar = new CalendarViewModel(subscriptions, rig.Agenda, rig.H.Navigation);
+        Assert.False(calendar.Agenda.HasDates);
+
+        await rig.ReadAll();
+
+        Assert.True(calendar.Agenda.HasDates);
+        SubscriptionCell day = subscriptions.Sheet!.Cells.Single(c => c is { IsInMonth: true, Number: 5 });
+        Assert.Equal([AppPage.Ai, AppPage.Finance], day.Dates);
+        Assert.False(day.HasIcon);
+        Assert.Contains("Fatura · Banco Exemplo · Cartão · R$ 450", day.Tooltip, StringComparison.Ordinal);
+        Assert.Equal("R$ 165,80", subscriptions.Total); // a bill is not a subscription
+
+        rig.H.Display.HideValues = true;
+        day = subscriptions.Sheet!.Cells.Single(c => c is { IsInMonth: true, Number: 5 });
+        Assert.DoesNotContain("450", day.Tooltip, StringComparison.Ordinal);
+
+        calendar.OpenCommand.Execute(calendar.Agenda.Dates[0]);
+        Assert.Equal(AppPage.Ai, rig.H.Navigation.Current);
+    }
+
+    [Fact]
     public async Task Hidden_values_mask_the_bill_amounts()
     {
         var rig = new Rig();

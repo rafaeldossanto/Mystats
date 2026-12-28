@@ -141,7 +141,7 @@ public class SleepViewModelTests
         Assert.Equal("1 h 20 min", vm.SelectedNightStages[0].Text);
         SleepNightBar bar = vm.SleepWeekBars[6];
         Assert.True(bar.IsSelected);
-        Assert.Equal(["#FBBF24", "#C084FC", "#93A5FF", "#3D5AFE"], bar.Segments.Select(s => s.Color)); // awake on top, deep at the bottom
+        Assert.Equal(["#A4978B", "#A8455A", "#70343B", "#E2596D"], bar.Segments.Select(s => s.Color)); // awake on top, deep at the bottom
         Assert.Equal(bar.Height, bar.Segments.Sum(s => s.Height), 3);
         Assert.True(vm.SleepWeekBars[0].IsDimmed);
         Assert.IsType<System.Windows.Media.LinearGradientBrush>(bar.StagesBrush);

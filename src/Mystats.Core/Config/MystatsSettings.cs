@@ -133,6 +133,9 @@ public sealed record MystatsSettings
     /// <summary>Whether money and health numbers are masked on screen (to share the screen). Defaults to <c>false</c>.</summary>
     public bool HideValues { get; init; }
 
+    /// <summary>Whether the side menu shows only its icons. Defaults to <c>false</c>.</summary>
+    public bool NarrowMenu { get; init; }
+
     /// <summary>The window zoom (Ctrl + mouse wheel), 1 = normal size. Read through <see cref="EffectiveZoom"/>.</summary>
     public double Zoom { get; init; } = ZoomSteps.Default;
 

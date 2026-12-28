@@ -43,6 +43,14 @@ public sealed partial class SiteFilterOption(SiteFilter filter, string title) : 
     /// <summary>The label.</summary>
     public string Title { get; } = title;
 
+    /// <summary>What its mark says in the narrow menu.</summary>
+    public Tone Mark { get; } = filter switch
+    {
+        SiteFilter.Down => Tone.Bad,
+        SiteFilter.Certificate => Tone.Warning,
+        _ => Tone.Neutral,
+    };
+
     /// <summary>How many sites it holds, whatever the search text.</summary>
     [ObservableProperty]
     private int _count;
@@ -171,7 +179,7 @@ public sealed record SiteVisits(string TotalText, string TrendText, Tone TrendTo
 /// <param name="Visits">Visits per day over 30 days: the chart of the detail.</param>
 /// <param name="LastCheckText">When the last check ran and what the server answered.</param>
 /// <param name="Spark">The visits per day as plain numbers, for the small bars.</param>
-/// <param name="Stats">The strip of figures of the detail.</param>
+/// <param name="Stats">The figures of the detail; the first one opens the page.</param>
 /// <param name="Facts">The lines of the "Detalhes" card.</param>
 /// <param name="Week">The last 7 days, newest first, each with its share of the best of them.</param>
 public sealed record SiteBlock(
@@ -194,6 +202,12 @@ public sealed record SiteBlock(
     IReadOnlyList<CardLine> Facts,
     IReadOnlyList<SiteDay> Week)
 {
+    /// <summary>The figure its page opens with.</summary>
+    public Kpi Main => Stats[0];
+
+    /// <summary>The figures under it.</summary>
+    public IReadOnlyList<Kpi> Figures => Stats.Skip(1).ToList();
+
     /// <summary>Where its traffic comes from.</summary>
     public SiteOrigins Origins { get; init; } = SiteOrigins.Empty;
 
@@ -202,6 +216,20 @@ public sealed record SiteBlock(
 
     /// <summary>What it sold.</summary>
     public SiteMoney Money { get; init; } = SiteMoney.Empty;
+
+    /// <summary>What its mark says in the narrow menu, which has no room for <see cref="RowNote"/>: the state, or the certificate to renew.</summary>
+    public object Mark => State == SiteState.Up && CertificateTone != Tone.Neutral ? CertificateTone : State;
+
+    /// <summary>One or two letters that stand for it in the narrow menu: "Painel de clientes" is PC, "Portfólio" is PO.</summary>
+    public string Initials
+    {
+        get
+        {
+            string[] words = Name.Split([' ', '-', '.', '_'], StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 2).ToArray();
+            string letters = words.Length > 1 ? $"{words[0][0]}{words[^1][0]}" : Name.Trim();
+            return letters[..Math.Min(2, letters.Length)].ToUpper(System.Globalization.CultureInfo.CurrentCulture);
+        }
+    }
 
     /// <summary>The address without the scheme, for the row.</summary>
     public string Host => Uri.TryCreate(Url, UriKind.Absolute, out Uri? uri) ? uri.Host + uri.AbsolutePath.TrimEnd('/') : Url;
@@ -412,7 +440,8 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
         IReadOnlyList<DailyPoint<long?>> total = Sum(overview.Sites);
         TotalVisits = VisitsOf(Total(overview.Sites, s => s.Visits30Days), total, today);
         Origins = OriginsOf(overview.Sites);
-        Summary = Stats(overview, Spark(total));
+        Summary = Stats(overview);
+        Figures = Summary.Skip(1).ToList();
         long most = Math.Max(1, overview.Sites.Max(s => s.Visits30Days) ?? 0);
         Ranking = overview.Sites.Zip(Sites)
             .Where(pair => pair.First.Visits30Days is > 0)
@@ -543,7 +572,7 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
         return change == 0 ? ("estável na semana", Tone.Neutral) : (PtBr.SignedPercent(change) + " na semana", change > 0 ? Tone.Good : Tone.Warning);
     }
 
-    private static IReadOnlyList<Kpi> Stats(SitesOverview overview, IReadOnlyList<double> visits)
+    private static IReadOnlyList<Kpi> Stats(SitesOverview overview)
     {
         IReadOnlyList<SiteOverview> sites = overview.Sites;
         if (sites.Count == 0)
@@ -561,7 +590,7 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
         [
             new Kpi("No ar", $"{up} de {sites.Count}", upCaption, down > 0 ? Tone.Bad : Tone.Neutral),
             new Kpi("Disponibilidade média", sites.Average(s => s.Availability7Days) is { } availability ? PtBr.Percent(availability) : PtBr.Missing, "últimos 7 dias"),
-            new Kpi("Visitas hoje", Visits(Total(sites, s => s.VisitsToday)), "todos os sites", Bars: visits.TakeLast(14).ToList()),
+            new Kpi("Visitas hoje", Visits(Total(sites, s => s.VisitsToday)), "todos os sites"),
             new Kpi("Visitas em 7 dias", Visits(Total(sites, s => s.Visits7Days)), "todos os sites"),
             new Kpi("Certificado mais próximo", nearest is null ? PtBr.Missing : Certificate(nearest.CertificateDaysLeft), nearest?.Name ?? "sem checagem", CertificateTone(nearest?.CertificateDaysLeft)),
         ];
@@ -619,7 +648,7 @@ public sealed partial class SitesViewModel : AreaViewModel<SitesOverview>
                 new Kpi("Tempo de resposta", latency, "última checagem"),
                 new Kpi("Disponibilidade", available, "últimos 7 dias"),
                 new Kpi("Certificado", certificate, site.CertificateDaysLeft is < 0 ? "renove agora" : "até vencer", certificateTone),
-                new Kpi("Visitas hoje", Visits(site.VisitsToday), $"{Visits(site.Visits7Days)} em 7 dias", Bars: spark.TakeLast(14).ToList()),
+                new Kpi("Visitas hoje", Visits(site.VisitsToday), $"{Visits(site.Visits7Days)} em 7 dias"),
             ],
             [
                 new CardLine("Resposta do servidor", site.LastCheck is null ? PtBr.Missing : site.LastCheck.HttpStatus is { } code ? $"HTTP {code}" : "sem resposta", state == SiteState.Down ? Tone.Bad : Tone.Neutral),

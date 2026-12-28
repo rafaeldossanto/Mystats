@@ -90,17 +90,29 @@ public class AlertsViewModelTests
     }
 
     [Fact]
-    public async Task The_strip_ends_with_sleep_which_opens_Health()
+    public async Task The_strip_starts_with_sleep_which_opens_Health()
     {
         var rig = new Rig();
         await rig.ReadAll();
 
         Assert.Equal(5, rig.Overview.Strip.Count);
-        Assert.Same(rig.Health.Sleep, rig.Overview.Strip[^1]);
+        Assert.Same(rig.Health.Sleep, rig.Overview.Strip[0]);
 
         rig.Overview.OpenCommand.Execute(rig.Health.Sleep);
 
         Assert.Equal(AppPage.Health, rig.H.Navigation.Current);
+    }
+
+    [Fact]
+    public void The_overview_starts_with_the_finance_card_and_the_button_names_the_picked_one()
+    {
+        var rig = new Rig();
+        Assert.Same(rig.Finance, rig.Overview.Picked);
+        Assert.Equal("Abrir Finanças", rig.Overview.OpenText);
+
+        rig.Overview.Picked = rig.Health.Sleep;
+
+        Assert.Equal("Abrir Sono", rig.Overview.OpenText);
     }
 
     // ---- the list ----

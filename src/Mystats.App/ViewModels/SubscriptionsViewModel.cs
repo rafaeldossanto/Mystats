@@ -13,9 +13,10 @@ namespace Mystats.App.ViewModels;
 /// <param name="Looks">The icons of what is charged on it; empty on most days.</param>
 /// <param name="IsPaid">Whether everything on it was charged already.</param>
 /// <param name="Tilt">How much the icon leans, in degrees: stuck by hand, not printed.</param>
-/// <param name="Tooltip">What is charged, a line each, or <c>null</c>.</param>
+/// <param name="Tooltip">What is charged and what else is due, a line each, or <c>null</c>.</param>
+/// <param name="Dates">The areas with something else on the day (a bill, an AI renewal, a certificate): a dot each.</param>
 public sealed record SubscriptionCell(
-    int Number, bool IsInMonth, bool IsToday, IReadOnlyList<SubscriptionLook> Looks, bool IsPaid, double Tilt, string? Tooltip)
+    int Number, bool IsInMonth, bool IsToday, IReadOnlyList<SubscriptionLook> Looks, bool IsPaid, double Tilt, string? Tooltip, IReadOnlyList<AppPage> Dates)
 {
     /// <summary>Whether the day has an icon.</summary>
     public bool HasIcon => Looks.Count > 0;
@@ -91,6 +92,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
     private readonly TimeProvider _time;
     private readonly PayeeRulesViewModel _rules;
     private SubscriptionOverview? _last;
+    private IReadOnlyList<AgendaRow> _dates = [];
     private DateOnly? _picked; // null: this month, also after midnight of the 31st
     private bool _loading;
     private bool _again;
@@ -197,6 +199,13 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
         {
             _loading = false;
         }
+    }
+
+    /// <summary>Marks the other dates on the calendar: bills, AI renewals and certificates. They are in no total.</summary>
+    public void Mark(IReadOnlyList<AgendaRow> dates)
+    {
+        _dates = dates;
+        Project();
     }
 
     /// <summary>Turns back to the month before.</summary>
@@ -308,6 +317,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
     private SubscriptionSheet Draw(DateOnly month, DateOnly today, IReadOnlyList<SubscriptionEvent> events)
     {
         ILookup<string, SubscriptionEvent> byDay = events.ToLookup(e => e.Day, StringComparer.Ordinal);
+        ILookup<DateOnly, AgendaRow> others = _dates.ToLookup(d => d.Day);
         DateOnly first = month.AddDays(-(((int)month.DayOfWeek + 6) % 7));
         int days = month.AddMonths(1).DayNumber - first.DayNumber;
         var cells = new List<SubscriptionCell>();
@@ -316,6 +326,12 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
             DateOnly day = first.AddDays(i);
             bool inMonth = day.Month == month.Month;
             List<SubscriptionEvent> on = inMonth ? byDay[DayKey.ToText(day)].ToList() : [];
+            List<AgendaRow> also = inMonth ? others[day].ToList() : [];
+            List<string> told =
+            [
+                .. on.Select(e => $"{e.Subscription.Title} · {_display.Money(e.Amount)} · {(e.IsPaid ? "paga" : "prevista")}"),
+                .. also.Select(d => d.Detail.Length > 0 ? $"{d.Title} · {d.Detail}" : d.Title),
+            ];
             cells.Add(new SubscriptionCell(
                 day.Day,
                 inMonth,
@@ -323,7 +339,8 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
                 on.Select(e => SubscriptionLook.For(e.Subscription)).OrderBy(l => l.Symbol is null).ToList(), // a symbol says more than a letter
                 on.Count > 0 && on.All(e => e.IsPaid),
                 ((day.Day * 7) % 11) - 5,
-                on.Count == 0 ? null : string.Join('\n', on.Select(e => $"{e.Subscription.Title} · {_display.Money(e.Amount)} · {(e.IsPaid ? "paga" : "prevista")}"))));
+                told.Count == 0 ? null : string.Join('\n', told),
+                also.Select(d => d.Page).Distinct().ToList()));
         }
 
         string name = PtBr.Culture.DateTimeFormat.GetMonthName(month.Month);
@@ -332,7 +349,8 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
 
     private static bool Same(SubscriptionSheet a, SubscriptionSheet b) =>
         a.Month == b.Month && a.Cells.Count == b.Cells.Count
-        && a.Cells.Zip(b.Cells).All(p => p.First with { Looks = [] } == p.Second with { Looks = [] } && p.First.Looks.SequenceEqual(p.Second.Looks));
+        && a.Cells.Zip(b.Cells).All(p => p.First with { Looks = [], Dates = [] } == p.Second with { Looks = [], Dates = [] }
+            && p.First.Looks.SequenceEqual(p.Second.Looks) && p.First.Dates.SequenceEqual(p.Second.Dates));
 
     private static string DateText(DateOnly day, DateOnly today, bool isPaid)
     {

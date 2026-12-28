@@ -1,7 +1,7 @@
 <UserControl x:Class="Mystats.App.Views.SubscriptionsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Mystats.App.Controls"
              x:Name="Self" SizeChanged="OnSizeChanged">
   <UserControl.Resources>
-    <!-- The paper has colors of its own: it is white on the dark card, as a calendar on a desk. -->
+    <!-- The paper has colors of its own: it is white on the dark page, as a calendar on a desk. -->
     <SolidColorBrush x:Key="PaperBrush" Color="#FCFCFD" />
     <SolidColorBrush x:Key="PaperInkBrush" Color="#16181D" />
     <SolidColorBrush x:Key="PaperMutedBrush" Color="#7A808C" />
@@ -44,6 +44,19 @@
     <DataTemplate x:Key="DayCell">
       <Grid Background="Transparent" ToolTip="{Binding Tooltip}" ToolTipService.InitialShowDelay="100">
         <Ellipse x:Name="Today" Width="30" Height="30" Fill="{StaticResource PaperInkBrush}" Visibility="Collapsed" />
+        <!-- A dot for each area with another date on the day. -->
+        <ItemsControl x:Name="Dates" ItemsSource="{Binding Dates}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,1" Focusable="False">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Ellipse Width="5" Height="5" Margin="1,0" Fill="{Binding Converter={StaticResource AreaData}}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
         <TextBlock x:Name="Number" Text="{Binding Number}" Style="{StaticResource PaperText}" FontSize="13.5" FontWeight="Medium" />
         <Grid x:Name="Icons" Width="44" Height="37" Visibility="Collapsed">
           <c:SubscriptionIcon Look="{Binding Behind}" Width="27" Height="27" HorizontalAlignment="Right" VerticalAlignment="Top" RenderTransformOrigin="0.5,0.5">
@@ -84,6 +97,8 @@
           <Setter TargetName="Icons" Property="Visibility" Value="Visible" />
           <Setter TargetName="Number" Property="Visibility" Value="Collapsed" />
           <Setter TargetName="Today" Property="Visibility" Value="Collapsed" />
+          <Setter TargetName="Dates" Property="VerticalAlignment" Value="Top" />
+          <Setter TargetName="Dates" Property="HorizontalAlignment" Value="Left" />
         </DataTrigger>
         <DataTrigger Binding="{Binding HasTwo}" Value="True">
           <Setter TargetName="Front" Property="HorizontalAlignment" Value="Left" />
@@ -98,19 +113,23 @@
 
   <Grid>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition x:Name="First" Width="Auto" />
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
     <StackPanel x:Name="Desk" Width="400" HorizontalAlignment="Left" Margin="4,6,0,6">
-      <c:RollingNumber Text="{Binding Total}" FontSize="38" Foreground="{StaticResource TextBrush}" TextElement.FontFamily="{StaticResource DisplayFont}" HorizontalAlignment="Center" />
-      <TextBlock Text="{Binding TotalCaption}" Style="{StaticResource MutedText}" FontSize="12.5" HorizontalAlignment="Center" Margin="0,2,0,20" />
+      <StackPanel x:Name="Figure" Margin="0,0,0,20">
+        <c:RollingNumber Text="{Binding Total}" FontSize="38" Foreground="{StaticResource TextBrush}" TextElement.FontFamily="{StaticResource DisplayFont}" HorizontalAlignment="Center" />
+        <TextBlock Text="{Binding TotalCaption}" Style="{StaticResource Caption}" HorizontalAlignment="Center" Margin="0,2,0,0" />
+      </StackPanel>
 
       <Grid Height="318">
+        <Border x:Name="Line" Margin="0,0,0,92" />
         <!-- The sheets under the one on top. -->
         <Border Background="#C9CCD2" CornerRadius="16" Margin="7,20,7,-7" />
         <Border Background="#E4E6EA" CornerRadius="16" Margin="3,14,3,-3.5" />
@@ -164,8 +183,8 @@
     </StackPanel>
 
     <StackPanel x:Name="List">
-      <DockPanel Margin="10,0,10,8">
-        <Button DockPanel.Dock="Right" Command="{Binding ToggleSortCommand}" Padding="11,4" FontSize="11.5" ToolTip="Mudar a ordem da lista"
+      <DockPanel Margin="0,0,0,8" MinHeight="30">
+        <Button DockPanel.Dock="Right" Command="{Binding ToggleSortCommand}" MinHeight="30" MinWidth="0" Padding="13,4" FontSize="12.5" ToolTip="Mudar a ordem da lista"
                 Visibility="{Binding HasLines, Converter={StaticResource BoolVisible}}" Content="{Binding SortText}" />
         <TextBlock Text="{Binding ListTitle}" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
       </DockPanel>
@@ -181,23 +200,23 @@
                 </Grid.ColumnDefinitions>
                 <c:SubscriptionIcon Look="{Binding Look}" Width="34" Height="34" />
                 <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding DateText}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding DateText}" Style="{StaticResource Caption}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="{Binding AmountText}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding AmountText}" FontWeight="SemiBold" VerticalAlignment="Center" />
               </Grid>
             </Border>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="10,4,10,0"
+      <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0"
                  Visibility="{Binding HasLines, Converter={StaticResource NotBoolVisible}}" />
 
       <!-- What only looks like a subscription: it counts nowhere until the owner says so. -->
       <StackPanel Margin="0,18,0,0" Visibility="{Binding HasSuggestions, Converter={StaticResource BoolVisible}}">
-        <TextBlock Text="É assinatura?" Style="{StaticResource SectionTitle}" Margin="10,0,10,2" />
-        <TextBlock Text="Volta todo mês pelo mesmo valor. Até você responder, não entra na conta nem no calendário." Style="{StaticResource Caption}" FontSize="11.5"
-                   TextWrapping="Wrap" Margin="10,0,10,8" />
+        <TextBlock Text="É assinatura?" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+        <TextBlock Text="Volta todo mês pelo mesmo valor. Até você responder, não entra na conta nem no calendário." Style="{StaticResource Caption}" FontSize="12.5"
+                   TextWrapping="Wrap" Margin="0,0,0,8" />
         <ItemsControl ItemsSource="{Binding Suggestions}" Focusable="False">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
@@ -211,12 +230,12 @@
                   <c:SubscriptionIcon Look="{Binding Look}" Width="34" Height="34" />
                   <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
                     <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" FontSize="13" Padding="8,4" AutomationProperties.Name="Nome da assinatura" />
-                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
                   </StackPanel>
                   <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Sim" Style="{StaticResource AccentButton}" Padding="14,5" FontSize="12" ToolTip="É assinatura: entra no calendário com esse nome" AutomationProperties.Name="É assinatura"
+                    <Button Content="Sim" Style="{StaticResource AccentButton}" MinHeight="32" MinWidth="0" Padding="15,5" FontSize="13" ToolTip="É assinatura: entra no calendário com esse nome" AutomationProperties.Name="É assinatura"
                             Command="{Binding DataContext.ConfirmCommand, ElementName=Self}" CommandParameter="{Binding}" />
-                    <Button Content="Não" Padding="14,5" FontSize="12" Margin="6,0,0,0" ToolTip="Não é assinatura: não pergunta de novo" AutomationProperties.Name="Não é assinatura"
+                    <Button Content="Não" MinHeight="32" MinWidth="0" Padding="15,5" FontSize="13" Margin="6,0,0,0" ToolTip="Não é assinatura: não pergunta de novo" AutomationProperties.Name="Não é assinatura"
                             Command="{Binding DataContext.RejectCommand, ElementName=Self}" CommandParameter="{Binding}" />
                   </StackPanel>
                 </Grid>
@@ -224,10 +243,12 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <TextBlock Text="{Binding AnswerProblem}" Style="{StaticResource Caption}" FontSize="12" Margin="10,4,10,0" Visibility="{Binding AnswerProblem, Converter={StaticResource TextVisible}}" />
+        <TextBlock Text="{Binding AnswerProblem}" Style="{StaticResource Caption}" Margin="0,4,0,0" Visibility="{Binding AnswerProblem, Converter={StaticResource TextVisible}}" />
       </StackPanel>
       <TextBlock Text="Só entra o que você confirmou, os serviços conhecidos e o que o banco classifica como plano. Falta alguma, ou o nome está errado? Acerte em Finanças, em Corrigir gastos."
-                 Style="{StaticResource Caption}" FontSize="11.5" TextWrapping="Wrap" Margin="10,12,10,0" Opacity="0.8" />
+                 Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="0,12,0,0" />
     </StackPanel>
+
+    <ContentPresenter x:Name="Beside" Content="{Binding Aside, ElementName=Self}" />
   </Grid>
 </UserControl>

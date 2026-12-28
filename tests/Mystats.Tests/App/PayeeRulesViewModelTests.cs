@@ -115,7 +115,7 @@ public sealed class PayeeRulesViewModelTests
 
         await finance.RefreshAsync();
 
-        Assert.Equal(["Restaurantes", "Sem categoria"], finance.CategoryChart.Labels);
+        Assert.Equal(["Restaurantes", "Sem categoria"], finance.Categories.Select(c => c.Name));
         Assert.Equal("Restaurantes", finance.TopExpenses[0].Category);
     }
 

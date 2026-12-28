@@ -1,7 +1,7 @@
 <UserControl x:Class="Mystats.App.Views.DataKeyBlockedView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Mystats.App.Controls">
   <Border Style="{StaticResource Notice}" MaxWidth="660" Margin="32" VerticalAlignment="Center" BorderBrush="{StaticResource BadBrush}">
     <StackPanel>
-      <TextBlock Text="A chave de dados não confere" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource BadBrush}" />
+      <TextBlock Text="A chave de dados não confere" FontFamily="{StaticResource DisplayFont}" FontSize="24" FontWeight="Bold" TextWrapping="Wrap" Foreground="{StaticResource BadBrush}" />
       <TextBlock TextWrapping="Wrap" Margin="0,14,0,0"
                  Text="O banco guarda descrições e estabelecimentos cifrados, e a chave que abre esses dados (o segredo DataKey, no cofre do Windows) sumiu ou não é a mesma que cifrou este banco." />
       <TextBlock TextWrapping="Wrap" Margin="0,12,0,0"

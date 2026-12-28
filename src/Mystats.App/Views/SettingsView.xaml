@@ -8,8 +8,8 @@
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style x:Key="SettingCard" TargetType="Border" BasedOn="{StaticResource Card}">
-      <Setter Property="Padding" Value="18,4" />
-      <Setter Property="Margin" Value="0,0,0,12" />
+      <Setter Property="Padding" Value="0,4,0,0" />
+      <Setter Property="Margin" Value="0,0,0,26" />
     </Style>
 
     <!-- A card with something to set up once: its title, what to do and, on the right, whether it is done (Tag; null for a step nobody has to take). -->
@@ -18,16 +18,16 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="HeaderedContentControl">
-            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+            <Border Style="{StaticResource Card}" Margin="0,0,0,26">
               <StackPanel>
                 <DockPanel Margin="0,0,0,2">
                   <StackPanel x:Name="Done" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
-                    <Path Data="M 0,4 L 3,7 L 9,0" Stroke="{StaticResource SuccessBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round"
+                    <Path Data="M 0,4 L 3,7 L 9,0" Stroke="{StaticResource GoodBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round"
                           StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" />
-                    <TextBlock Text="pronto" Style="{StaticResource Caption}" Foreground="{StaticResource SuccessBrush}" Margin="6,0,0,0" />
+                    <TextBlock Text="pronto" Style="{StaticResource Caption}" Foreground="{StaticResource GoodBrush}" Margin="6,0,0,0" />
                   </StackPanel>
                   <TextBlock x:Name="Pending" DockPanel.Dock="Right" Text="falta fazer" Style="{StaticResource Caption}" Foreground="{StaticResource WarnBrush}" />
-                  <TextBlock Text="{TemplateBinding Header}" FontWeight="SemiBold" FontSize="14" />
+                  <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource SectionTitle}" Margin="0" />
                 </DockPanel>
                 <ContentPresenter />
               </StackPanel>
@@ -250,24 +250,26 @@
     </DataTemplate>
   </UserControl.Resources>
 
-  <Grid Margin="24,0,0,0">
+  <Grid Margin="26,0,0,0">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="Auto" />
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
 
+    <!-- The horizon is high here: the forms are read on the dark ground. -->
+    <Border Grid.ColumnSpan="2" Height="16" VerticalAlignment="Top" c:Horizon.IsLine="True" />
+
     <!-- The menu: each section and how it stands. -->
     <ListBox x:Name="Menu" ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection}" ItemContainerStyle="{StaticResource SectionItem}"
-             Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,20,16" SelectionChanged="OnSectionChanged"
+             Background="Transparent" BorderThickness="0" Padding="0" Margin="-10,84,24,16" SelectionChanged="OnSectionChanged"
              AutomationProperties.Name="Seções das configurações" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
       <ListBox.ItemTemplate>
         <DataTemplate>
           <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{Binding Converter={StaticResource AreaGlyph}}" Style="{StaticResource Icon}" Width="20"
-                       Foreground="{Binding Converter={StaticResource AreaAccent}}" TextAlignment="Center" ToolTip="{Binding Title}" />
+            <c:AreaIcon Item="{Binding}" Foreground="{Binding Converter={StaticResource AreaAccent}}" VerticalAlignment="Center" ToolTip="{Binding Title}" />
             <StackPanel x:Name="Words" Width="136" Margin="12,0,0,0">
               <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
-              <TextBlock Text="{Binding State}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis"
+              <TextBlock Text="{Binding State}" Style="{StaticResource Caption}" FontSize="12" TextTrimming="CharacterEllipsis"
                          Foreground="{Binding StateTone, Converter={StaticResource ToneBrush}}" x:Name="State" />
             </StackPanel>
           </StackPanel>
@@ -289,15 +291,15 @@
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
-      <ScrollViewer x:Name="Scroll" Style="{StaticResource OverlayScroll}">
-        <Grid Margin="0,0,24,16">
+      <ScrollViewer x:Name="Scroll" Style="{StaticResource OverlayScroll}" Margin="0,76,0,0">
+        <Grid Margin="0,0,26,16">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" MaxWidth="760" />
+            <ColumnDefinition Width="*" MaxWidth="980" />
           </Grid.ColumnDefinitions>
           <StackPanel>
-            <TextBlock Text="{Binding SelectedSection.Title}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,1" />
-            <TextBlock Text="{Binding SelectedSection.Summary}" Style="{StaticResource Help}" Margin="0,0,0,12" />
-            <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,12" Visibility="{Binding Notice, Converter={StaticResource TextVisible}}">
+            <TextBlock Text="{Binding SelectedSection.Title}" FontFamily="{StaticResource DisplayFont}" FontSize="19" FontWeight="Bold" Margin="0,4,0,1" />
+            <TextBlock Text="{Binding SelectedSection.Summary}" Style="{StaticResource Help}" Margin="0,0,0,18" />
+            <Border Style="{StaticResource Inset}" Padding="16,11" Margin="0,0,0,20" Visibility="{Binding Notice, Converter={StaticResource TextVisible}}">
               <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" Foreground="{StaticResource WarnBrush}" />
             </Border>
 
@@ -376,19 +378,19 @@
 
             <!-- Sites -->
             <StackPanel Visibility="{Binding SelectedSection.Area, Converter={StaticResource EnumVisible}, ConverterParameter=Sites}">
-              <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="8,14,8,6">
+              <Border Style="{StaticResource Card}" Margin="0,0,0,26">
                 <StackPanel>
-                  <DockPanel Margin="10,0,10,12">
+                  <DockPanel Margin="0,0,0,12">
                     <Button DockPanel.Dock="Right" Content="Adicionar site" Style="{StaticResource AccentButton}" Command="{Binding AddSiteCommand}" />
                     <Grid DockPanel.Dock="Right" Width="180" Margin="12,0,8,0" Visibility="{Binding ShowsSiteSearch, Converter={StaticResource BoolVisible}}">
                       <TextBox Text="{Binding SiteSearch, UpdateSourceTrigger=PropertyChanged}" Padding="30,7,10,7" AutomationProperties.Name="Buscar nos sites cadastrados" />
                       <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource MutedBrush}"
                                  VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False" />
                     </Grid>
-                    <TextBlock Text="Seus sites" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
+                    <TextBlock Text="Seus sites" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
                   </DockPanel>
                   <ItemsControl ItemsSource="{Binding Sites}" ItemTemplate="{StaticResource SiteTemplate}" Focusable="False" />
-                  <TextBlock Text="Nenhum site ainda. Adicione o primeiro com o nome e o endereço." Style="{StaticResource Help}" Margin="10,0,10,10"
+                  <TextBlock Text="Nenhum site ainda. Adicione o primeiro com o nome e o endereço." Style="{StaticResource Help}" Margin="0,0,0,10"
                              Visibility="{Binding HasNoSites, Converter={StaticResource BoolVisible}}" />
                 </StackPanel>
               </Border>
@@ -525,11 +527,11 @@
       </ScrollViewer>
 
       <!-- What was typed and not saved; it stays on screen in every section. -->
-      <Grid Grid.Row="1" Margin="0,0,24,16" Visibility="{Binding ShowsSaveBar, Converter={StaticResource BoolVisible}}">
+      <Grid Grid.Row="1" Margin="0,0,26,16" Visibility="{Binding ShowsSaveBar, Converter={StaticResource BoolVisible}}">
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" MaxWidth="760" />
+          <ColumnDefinition Width="*" MaxWidth="980" />
         </Grid.ColumnDefinitions>
-        <Border Background="{StaticResource TipBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16,9,10,9">
+        <Border Background="{StaticResource SolidBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="24" Padding="20,7,8,7">
           <DockPanel MinHeight="34">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding HasChanges, Converter={StaticResource BoolVisible}}">
               <Button Content="Descartar" Style="{StaticResource GhostButton}" Command="{Binding DiscardCommand}" />

@@ -1,51 +1,107 @@
 <UserControl x:Class="Mystats.App.Views.OverviewView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Mystats.App.Controls" xmlns:v="clr-namespace:Mystats.App.Views">
+  <UserControl.Resources>
+    <DataTemplate x:Key="CardLineTemplate">
+      <DockPanel Margin="0,0,0,3">
+        <TextBlock Text="{Binding Label}" DockPanel.Dock="Left" Margin="0,0,14,0" />
+        <TextBlock Text="{Binding Value}" FontWeight="SemiBold" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+    </DataTemplate>
+    <!-- A card of the row: its figure or, while it is in the middle and the figure is over it, two more lines. Counts have bars;
+         net worth, a level, has a line. -->
+    <DataTemplate x:Key="CardTemplate">
+      <Grid Width="300" Height="172">
+        <c:CardShadow x:Name="Shadow" />
+        <Border CornerRadius="18" Background="{Binding Converter={StaticResource AreaGradient}}" BorderThickness="1" TextElement.Foreground="White" TextElement.FontSize="15">
+          <Border.BorderBrush>
+            <LinearGradientBrush EndPoint="0,1">
+              <GradientStop Color="#66FFFFFF" Offset="0" />
+              <GradientStop Color="#1FFFFFFF" Offset="0.12" />
+              <GradientStop Color="#1FFFFFFF" Offset="1" />
+            </LinearGradientBrush>
+          </Border.BorderBrush>
+          <Grid Margin="17,12,17,15">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
+              <c:AreaIcon Item="{Binding}" Width="18" Height="18" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel x:Name="Figure" Margin="0,29,0,0" VerticalAlignment="Top">
+              <TextBlock Text="{Binding CardHeadline}" FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding CardCaption}" FontSize="14" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <StackPanel x:Name="Lines" Margin="0,31,0,0" VerticalAlignment="Top" Visibility="Collapsed">
+              <ContentControl Content="{Binding FirstLine}" ContentTemplate="{StaticResource CardLineTemplate}" Focusable="False" />
+              <ContentControl Content="{Binding SecondLine}" ContentTemplate="{StaticResource CardLineTemplate}" Focusable="False" />
+            </StackPanel>
+            <Grid x:Name="Days" Height="42" VerticalAlignment="Bottom" Opacity="0.55">
+              <c:MiniBars x:Name="Bars" Values="{Binding CardSpark}" Stroke="White" />
+              <c:Sparkline x:Name="Line" Values="{Binding CardSpark}" Stroke="White" Visibility="Collapsed" />
+            </Grid>
+          </Grid>
+        </Border>
+      </Grid>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding Page}" Value="Finance">
+          <Setter TargetName="Bars" Property="Visibility" Value="Collapsed" />
+          <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+          <Setter TargetName="Figure" Property="Visibility" Value="Collapsed" />
+          <Setter TargetName="Lines" Property="Visibility" Value="Visible" />
+          <Setter TargetName="Days" Property="Opacity" Value="0.85" />
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </UserControl.Resources>
   <ScrollViewer Style="{StaticResource PageScroll}">
     <StackPanel Style="{StaticResource PageBody}">
-      <!-- The strip: the main figure of each area, one line. Counts have bars; net worth, a level, has a line. -->
-      <Border Style="{StaticResource KpiStrip}">
-        <ItemsControl ItemsSource="{Binding Strip}" ItemsPanel="{StaticResource OneRow}" Margin="0,0,-2,0" Focusable="False">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Border Style="{StaticResource KpiCell}" Cursor="Hand" MouseLeftButtonUp="OnCardClicked">
-                <StackPanel>
-                  <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding Converter={StaticResource AreaGlyph}}" Style="{StaticResource Icon}" FontSize="12"
-                               Foreground="{Binding Converter={StaticResource AreaAccent}}" />
-                    <TextBlock Text="{Binding Title}" FontSize="12.5" Margin="8,0,0,0" VerticalAlignment="Center" />
-                  </StackPanel>
-                  <Viewbox Height="34" Margin="0,4,0,0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
-                    <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource KpiValue}" FontSize="23" />
-                  </Viewbox>
-                  <TextBlock Text="{Binding CardCaption}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
-                  <Grid Height="26" Margin="0,10,0,0">
-                    <c:MiniBars x:Name="Bars" Values="{Binding CardSpark}" Stroke="{Binding Converter={StaticResource AreaTint}}" />
-                    <c:Sparkline x:Name="Line" Values="{Binding CardSpark}" Stroke="{Binding Converter={StaticResource AreaTint}}" Visibility="Collapsed" />
-                  </Grid>
-                  <TextBlock Text="{Binding CardTrend}" FontSize="11.5" Margin="0,7,0,0" TextTrimming="CharacterEllipsis"
-                             Foreground="{Binding CardTrendTone, Converter={StaticResource ToneBrush}}" />
-                </StackPanel>
-              </Border>
-              <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Page}" Value="Finance">
-                  <Setter TargetName="Bars" Property="Visibility" Value="Collapsed" />
-                  <Setter TargetName="Line" Property="Visibility" Value="Visible" />
-                </DataTrigger>
-              </DataTemplate.Triggers>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </Border>
+      <!-- The figure of the picked card, the row of cards on the horizon and the way into its page. -->
+      <StackPanel DataContext="{Binding Picked}">
+        <TextBlock Text="{Binding CardCaption, Converter={StaticResource SentenceCase}}" Style="{StaticResource HeroText}" Margin="0,6,0,0" />
+        <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource HeroNumber}" Margin="0,2" c:Horizon.NumberCaption="{Binding CardCaption, Converter={StaticResource SentenceCase}}" />
+        <TextBlock Text="{Binding CardTrend}" Style="{StaticResource HeroText}" MinHeight="22" Foreground="{Binding CardTrendTone, Converter={StaticResource SkyTone}}" />
+      </StackPanel>
+      <c:CardDeck x:Name="Deck" ItemsSource="{Binding Strip}" SelectedItem="{Binding Picked, Mode=TwoWay}" OpenCommand="{Binding OpenCommand}"
+                  ItemTemplate="{StaticResource CardTemplate}" Margin="-26,12,-26,0" Padding="0,6,0,24" Background="Transparent" BorderThickness="0"
+                  c:Horizon.IsLine="True" AutomationProperties.Name="Áreas">
+        <c:CardDeck.Template>
+          <ControlTemplate TargetType="c:CardDeck">
+            <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ItemsPresenter />
+            </Border>
+          </ControlTemplate>
+        </c:CardDeck.Template>
+        <c:CardDeck.ItemsPanel>
+          <ItemsPanelTemplate>
+            <c:DeckPanel Picked="{Binding SelectedIndex, RelativeSource={RelativeSource AncestorType=c:CardDeck}}" />
+          </ItemsPanelTemplate>
+        </c:CardDeck.ItemsPanel>
+        <c:CardDeck.ItemContainerStyle>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                  <ContentPresenter />
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </c:CardDeck.ItemContainerStyle>
+      </c:CardDeck>
+      <Button Content="{Binding OpenText}" Command="{Binding OpenCommand}" CommandParameter="{Binding Picked}" HorizontalAlignment="Center" Margin="0,18,0,34" />
 
       <!-- What comes in the next days | the AI limits. -->
-      <Grid Margin="0,0,0,12">
+      <Grid Margin="0,0,0,34">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="2*" />
-          <ColumnDefinition Width="12" />
-          <ColumnDefinition Width="*" MinWidth="290" />
+          <ColumnDefinition Width="34" />
+          <ColumnDefinition Width="*" MinWidth="250" />
         </Grid.ColumnDefinitions>
-        <Border Style="{StaticResource Card}" Padding="12,16,12,8" DataContext="{Binding Agenda}">
+        <Border Style="{StaticResource Card}" DataContext="{Binding Agenda}">
           <StackPanel>
-            <TextBlock Text="Próximos dias" Style="{StaticResource SectionTitle}" Margin="10,0,0,10" />
+            <TextBlock Text="Próximos dias" Style="{StaticResource SectionTitle}" />
             <Border Style="{StaticResource TableHead}" Visibility="{Binding HasItems, FallbackValue=Collapsed, Converter={StaticResource BoolVisible}}">
               <Grid>
                 <Grid.ColumnDefinitions>
@@ -74,8 +130,8 @@
                       <TextBlock Text="{Binding DateText}" />
                       <TextBlock Grid.Column="1" Text="{Binding WhenText}" Foreground="{StaticResource MutedBrush}" />
                       <StackPanel Grid.Column="2" Orientation="Horizontal">
-                        <TextBlock Text="{Binding Page, Converter={StaticResource AreaGlyph}}" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,9,0"
-                                   Foreground="{Binding Page, Converter={StaticResource AreaAccent}}" />
+                        <c:AreaIcon Item="{Binding Page}" Width="16" Height="16" Margin="0,0,10,0" VerticalAlignment="Center"
+                                    Foreground="{Binding Page, Converter={StaticResource AreaAccent}}" />
                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                       </StackPanel>
                       <TextBlock Grid.Column="3" Text="{Binding Detail}" Margin="12,0,0,0" />
@@ -84,30 +140,28 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Text="Nada marcado para os próximos 30 dias." Style="{StaticResource Caption}" FontSize="12.5" Margin="10,0,0,10"
+            <TextBlock Text="Nada marcado para os próximos 30 dias." Style="{StaticResource Caption}"
                        Visibility="{Binding HasItems, FallbackValue=Visible, Converter={StaticResource NotBoolVisible}}" />
           </StackPanel>
         </Border>
 
         <Border Grid.Column="2" Style="{StaticResource Card}">
           <StackPanel>
-            <TextBlock Text="Limites de IA" Style="{StaticResource SectionTitle}" Margin="0,0,0,10" />
+            <TextBlock Text="Limites de IA" Style="{StaticResource SectionTitle}" />
             <ItemsControl ItemsSource="{Binding Ai.Limits}" Focusable="False">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <StackPanel Margin="0,0,0,12" ToolTip="{Binding Meter.ResetText}">
+                  <StackPanel Margin="0,0,0,14" ToolTip="{Binding Meter.ResetText}">
                     <Grid>
-                      <TextBlock Text="{Binding Name}" FontSize="12.5" Margin="0,0,44,0" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Text="{Binding Meter.PercentText}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right"
-                                 Foreground="{Binding Meter.Tone, Converter={StaticResource ToneBrush}}" />
+                      <TextBlock Text="{Binding Name}" Margin="0,0,44,0" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Meter.PercentText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
                     </Grid>
-                    <ProgressBar Value="{Binding Meter.Fraction, Mode=OneWay}" Margin="0,6,0,0" Background="{StaticResource Surface3Brush}"
-                                 Foreground="{Binding Meter.Tone, Converter={StaticResource ToneBrush}}" />
+                    <ProgressBar Value="{Binding Meter.Fraction, Mode=OneWay}" Margin="0,6,5,0" Foreground="{Binding Meter.Tone, Converter={StaticResource MeterBrush}}" />
                   </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Text="Nenhuma IA informou o limite ainda." Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap">
+            <TextBlock Text="Nenhuma IA informou o limite ainda." Style="{StaticResource Caption}" TextWrapping="Wrap">
               <TextBlock.Visibility>
                 <Binding Path="Ai.TopLimit" Converter="{StaticResource NullVisible}" />
               </TextBlock.Visibility>
@@ -118,7 +172,7 @@
 
       <!-- The activity calendar: one rounded square per day of the last year, tokens or spending, or the desk calendar of the
            subscriptions (picked by the icons). -->
-      <Border Style="{StaticResource Card}" Margin="0,0,0,12" DataContext="{Binding Activity}"
+      <Border Style="{StaticResource Card}" Margin="0,0,0,34" DataContext="{Binding Activity}"
               Visibility="{Binding HasData, FallbackValue=Collapsed, Converter={StaticResource BoolVisible}}">
         <StackPanel>
           <Grid>
@@ -129,8 +183,7 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
               <RadioButton GroupName="ActivityMetric" Style="{StaticResource IconToggle}" IsChecked="{Binding IsTokens}"
                            ToolTip="Uso de tokens de IA" AutomationProperties.Name="Uso de tokens de IA">
-                <Path Data="M9,0 L1,10 H7 L5,17 L13,6 H7 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
-                      Width="14" Height="17" Stretch="Uniform" />
+                <c:AreaIcon Item="Ai" Width="17" Height="17" />
               </RadioButton>
               <RadioButton GroupName="ActivityMetric" Style="{StaticResource IconToggle}" IsChecked="{Binding IsSpending}"
                            ToolTip="Gastos em dinheiro" AutomationProperties.Name="Gastos em dinheiro">
@@ -147,24 +200,24 @@
               <RadioButton GroupName="ActivityMetric" Style="{StaticResource IconToggle}" IsChecked="{Binding IsSubscriptions}"
                            Visibility="{Binding Subscriptions, Converter={StaticResource NotNullVisible}}"
                            ToolTip="Assinaturas do mês" AutomationProperties.Name="Assinaturas do mês">
-                <TextBlock Text="&#xE787;" Style="{StaticResource Icon}" FontSize="14" />
+                <c:AreaIcon Item="Calendar" Width="17" Height="17" />
               </RadioButton>
             </StackPanel>
           </Grid>
 
-          <!-- The calendar has a fixed width. The highlights go under it or, on a wide window, beside it (OnActivitySizeChanged). -->
+          <!-- The calendar grows a little to fill the card. The highlights go under it or, on a wide window, beside it (OnActivitySizeChanged). -->
           <Grid Margin="0,10,0,0" SizeChanged="OnActivitySizeChanged" Visibility="{Binding ShowsYear, Converter={StaticResource BoolVisible}}">
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" MaxWidth="850" />
+              <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <StackPanel>
+            <StackPanel x:Name="Year">
           <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-            <Grid HorizontalAlignment="Left">
+            <Grid x:Name="Squares" HorizontalAlignment="Left">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="32" />
                 <ColumnDefinition Width="Auto" />
@@ -184,7 +237,7 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <Canvas Width="15" Height="18" ClipToBounds="False">
-                      <TextBlock Text="{Binding MonthLabel}" Style="{StaticResource Caption}" FontSize="11" Canvas.Left="1.5" />
+                      <TextBlock Text="{Binding MonthLabel}" Style="{StaticResource Caption}" FontSize="11.5" Canvas.Left="1.5" />
                     </Canvas>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -193,11 +246,11 @@
               <!-- Weekday names, as on GitHub: every other row. -->
               <StackPanel Grid.Row="1">
                 <TextBlock Height="15" />
-                <TextBlock Text="Seg" Height="15" Style="{StaticResource Caption}" FontSize="11" />
+                <TextBlock Text="Seg" Height="15" Style="{StaticResource Caption}" FontSize="11.5" />
                 <TextBlock Height="15" />
-                <TextBlock Text="Qua" Height="15" Style="{StaticResource Caption}" FontSize="11" />
+                <TextBlock Text="Qua" Height="15" Style="{StaticResource Caption}" FontSize="11.5" />
                 <TextBlock Height="15" />
-                <TextBlock Text="Sex" Height="15" Style="{StaticResource Caption}" FontSize="11" />
+                <TextBlock Text="Sex" Height="15" Style="{StaticResource Caption}" FontSize="11.5" />
                 <TextBlock Height="15" />
               </StackPanel>
 
@@ -227,12 +280,12 @@
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
             <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"
                         Visibility="{Binding IsBoth, Converter={StaticResource BoolVisible}}">
-              <Border Width="10" Height="10" CornerRadius="3" Background="{StaticResource AccentBrush}" Margin="0,0,5,0" />
-              <TextBlock Text="IA" Style="{StaticResource Caption}" FontSize="11" Margin="0,0,10,0" />
-              <Border Width="10" Height="10" CornerRadius="3" Background="#EF4444" Margin="0,0,5,0" />
-              <TextBlock Text="Gastos" Style="{StaticResource Caption}" FontSize="11" />
+              <Border Width="10" Height="10" CornerRadius="3" Background="{x:Static c:ActivityBrushConverter.TokensBrush}" Margin="0,0,5,0" />
+              <TextBlock Text="IA" Style="{StaticResource Caption}" FontSize="12" Margin="0,0,10,0" />
+              <Border Width="10" Height="10" CornerRadius="3" Background="{x:Static c:ActivityBrushConverter.SpendingBrush}" Margin="0,0,5,0" />
+              <TextBlock Text="Gastos" Style="{StaticResource Caption}" FontSize="12" />
             </StackPanel>
-            <TextBlock Text="Menos" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <TextBlock Text="Menos" Style="{StaticResource Caption}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
             <ItemsControl ItemsSource="{Binding Legend}" VerticalAlignment="Center">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -245,7 +298,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Text="Mais" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0" />
+            <TextBlock Text="Mais" Style="{StaticResource Caption}" FontSize="12" VerticalAlignment="Center" Margin="6,0,0,0" />
           </StackPanel>
             </StackPanel>
 
@@ -260,9 +313,9 @@
                 <DataTemplate>
                   <Border Style="{StaticResource Inset}" Margin="0,0,8,8">
                     <StackPanel>
-                      <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
                       <TextBlock Text="{Binding Value}" FontSize="15" FontWeight="SemiBold" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Text="{Binding Note}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis"
+                      <TextBlock Text="{Binding Note}" Style="{StaticResource Caption}" FontSize="12.5" TextTrimming="CharacterEllipsis"
                                  Visibility="{Binding Note, Converter={StaticResource TextVisible}}" />
                     </StackPanel>
                   </Border>
@@ -279,15 +332,16 @@
         </StackPanel>
       </Border>
 
-      <ItemsControl ItemsSource="{Binding Areas}" Margin="0,0,-12,0">
+      <!-- Each area with more of its figures. A click opens its page. -->
+      <ItemsControl ItemsSource="{Binding Areas}" Margin="0,0,-34,-34" Focusable="False">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
-            <UniformGrid Columns="2" />
+            <c:ColumnsPanel LeastWidth="380" MostColumns="2" />
           </ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Border Style="{StaticResource Card}" Margin="0,0,12,12" Cursor="Hand"
+            <Border Style="{StaticResource Card}" Background="Transparent" Margin="0,0,34,34" Cursor="Hand"
                     MouseLeftButtonUp="OnCardClicked">
               <Grid>
                 <Grid.RowDefinitions>
@@ -297,18 +351,17 @@
                 </Grid.RowDefinitions>
                 <Grid>
                   <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding Converter={StaticResource AreaGlyph}}" Style="{StaticResource Icon}" FontSize="14"
-                               Foreground="{Binding Converter={StaticResource AreaAccent}}" />
+                    <c:AreaIcon Item="{Binding}" Width="18" Height="18" Foreground="{Binding Converter={StaticResource AreaAccent}}" />
                     <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Margin="10,0,0,0" VerticalAlignment="Center" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Ellipse Width="8" Height="8" Margin="0,1,6,0" Fill="{Binding Status.Kind, Converter={StaticResource StatusBrush}}" />
+                    <c:StateMark State="{Binding Status.Kind}" Margin="0,1,8,0" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding Status.Text}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
                   </StackPanel>
                 </Grid>
                 <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,8">
-                  <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource BigNumber}" VerticalAlignment="Bottom" />
-                  <TextBlock Text="{Binding CardCaption}" Style="{StaticResource MutedText}" FontSize="12.5" VerticalAlignment="Bottom" Margin="8,0,0,6" />
+                  <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource MidNumber}" VerticalAlignment="Bottom" />
+                  <TextBlock Text="{Binding CardCaption}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" Margin="8,0,0,5" />
                 </StackPanel>
                 <ItemsControl Grid.Row="2" ItemsSource="{Binding CardLines}" VerticalAlignment="Top"
                               Visibility="{Binding HasData, Converter={StaticResource BoolVisible}}">
@@ -321,7 +374,7 @@
                           <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" Margin="0,0,16,0" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12.5" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                        <TextBlock Grid.Column="1" Text="{Binding Value}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
                                    Foreground="{Binding Tone, Converter={StaticResource ToneBrush}}" />
                       </Grid>
                       </Border>
