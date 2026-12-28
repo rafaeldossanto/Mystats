@@ -196,7 +196,7 @@ internal sealed class FakePayeeRuleEditor : IPayeeRuleEditor
         }
 
         Rules.RemoveAll(r => r.Key == rule.Key);
-        if (rule.Category is not null || rule.Annual)
+        if (!rule.SaysNothing)
         {
             Rules.Add(rule);
         }

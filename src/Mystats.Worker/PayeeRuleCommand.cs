@@ -7,9 +7,9 @@ using MongoDB.Driver;
 namespace Mystats.Worker;
 
 /// <summary>
-/// <c>payee-rule</c>: writes on the server what the owner says about a payee (the right category, a yearly charge), for when
-/// the app is not connected to the server's database. The payee comes from the standard input, so it is in no command line,
-/// and it is never printed.
+/// <c>payee-rule</c>: writes on the server what the owner says about a payee (the right category, a yearly charge, whether it is
+/// a subscription), for when the app is not connected to the server's database. The payee and the subscription's name come from
+/// the standard input, so they are in no command line, and they are never printed.
 /// </summary>
 public static class PayeeRuleCommand
 {
@@ -19,13 +19,23 @@ public static class PayeeRuleCommand
     /// <summary>Option that marks the payee as charging once a year.</summary>
     public const string AnnualOption = "--annual";
 
-    private const string Usage = "Uso: payee-rule set [--category <categoria>] [--annual] | payee-rule remove (o estabelecimento vem pela entrada padrão)";
+    /// <summary>Option that says the payee is a subscription. Its name can come in a second line of the standard input.</summary>
+    public const string SubscriptionOption = "--subscription";
+
+    /// <summary>Option that says it is not one.</summary>
+    public const string NotSubscriptionOption = "--not-subscription";
+
+    private const string Usage =
+        "Uso: payee-rule set [--category <categoria>] [--annual] [--subscription | --not-subscription] | payee-rule remove " +
+        "(o estabelecimento vem pela entrada padrão e, com --subscription, o nome da assinatura na linha seguinte)";
 
     /// <summary>What the options ask for.</summary>
     /// <param name="Remove">Forget the rule instead of writing it.</param>
     /// <param name="Category">The provider's name of the category, or <c>null</c> when it was not given.</param>
     /// <param name="Annual">Whether to mark it as annual.</param>
-    public sealed record Request(bool Remove, string? Category, bool Annual);
+    /// <param name="Subscription">Whether it is a subscription, or <c>null</c> when it was not said.</param>
+    /// <param name="Name">What to call the subscription, or <c>null</c>.</param>
+    public sealed record Request(bool Remove, string? Category, bool Annual, bool? Subscription = null, string? Name = null);
 
     /// <summary>Parses the options. Returns <c>null</c> when they are invalid, or when the category is not known.</summary>
     public static Request? Parse(IReadOnlyList<string> options)
@@ -43,11 +53,16 @@ public static class PayeeRuleCommand
 
         string? category = null;
         bool annual = false;
+        bool? subscription = null;
         for (int i = 1; i < options.Count; i++)
         {
             if (options[i] == AnnualOption)
             {
                 annual = true;
+            }
+            else if (options[i] is SubscriptionOption or NotSubscriptionOption && subscription is null)
+            {
+                subscription = options[i] == SubscriptionOption;
             }
             else if (options[i] == CategoryOption && i + 1 < options.Count && FinanceCategories.Find(options[i + 1]) is { } found)
             {
@@ -60,7 +75,7 @@ public static class PayeeRuleCommand
             }
         }
 
-        return new Request(false, category, annual);
+        return new Request(false, category, annual, subscription);
     }
 
     /// <summary>Runs the command. Returns the exit code.</summary>
@@ -85,6 +100,12 @@ public static class PayeeRuleCommand
         {
             await output.WriteLineAsync("Informe o estabelecimento pela entrada padrão, como o app ou o MCP mostra.").ConfigureAwait(false);
             return 2;
+        }
+
+        if (request.Subscription == true)
+        {
+            string? name = (await input.ReadLineAsync(cancellationToken).ConfigureAwait(false))?.Trim();
+            request = request with { Name = string.IsNullOrEmpty(name) ? null : name };
         }
 
         try
@@ -135,10 +156,12 @@ public static class PayeeRuleCommand
             return 1;
         }
 
-        var rule = new PayeeRule(payee, request.Category ?? current?.Category, request.Annual || current?.Annual == true);
+        bool? subscription = request.Subscription ?? current?.Subscription;
+        var rule = new PayeeRule(
+            payee, request.Category ?? current?.Category, request.Annual || current?.Annual == true, subscription, subscription == false ? null : request.Name ?? current?.Name);
         await editor.SaveAsync(rule, cancellationToken).ConfigureAwait(false);
         await output.WriteLineAsync(
-            $"Marcação gravada: categoria {(rule.Category is null ? "do banco" : FinanceCategories.Label(rule.Category))}, cobrança anual {(rule.Annual ? "sim" : "não")}.").ConfigureAwait(false);
+            $"Marcação gravada: categoria {(rule.Category is null ? "do banco" : FinanceCategories.Label(rule.Category))}, cobrança anual {(rule.Annual ? "sim" : "não")}, assinatura {(rule.Subscription switch { true => "sim", false => "não", null => "o Mystats decide" })}.").ConfigureAwait(false);
         return 0;
     }
 }

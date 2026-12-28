@@ -1,7 +1,6 @@
 using Mystats.Core.Collection;
-using Mystats.Core.Overview;
 
-namespace Mystats.Mcp.Tools;
+namespace Mystats.Core.Overview;
 
 /// <summary>One charge seen by <see cref="FinanceAnalysis.Recurring"/>: who it went to, when and how much.</summary>
 /// <param name="Label">The merchant, or the description when there is no merchant, as stored.</param>
@@ -47,7 +46,7 @@ public sealed record RecurringCharge(
     bool LikelySubscription,
     bool Active);
 
-/// <summary>Pure analysis of spending, for the finance tools.</summary>
+/// <summary>Pure analysis of spending: who charges again and again. Used by the finance tools of the MCP server and by the subscriptions of the screen.</summary>
 public static class FinanceAnalysis
 {
     /// <summary>
@@ -76,7 +75,7 @@ public static class FinanceAnalysis
             }
 
             List<Charge> list = payee.OrderBy(c => c.Day, StringComparer.Ordinal).ToList();
-            int months = list.Select(c => ToolInput.MonthKey(c.Day)).Distinct(StringComparer.Ordinal).Count();
+            int months = list.Select(c => c.Day[..7]).Distinct(StringComparer.Ordinal).Count();
             if (months < minMonths)
             {
                 continue;
@@ -164,7 +163,7 @@ public static class FinanceAnalysis
                 last.Label.Trim(),
                 last.Category,
                 "annual",
-                list.Select(c => ToolInput.MonthKey(c.Day)).Distinct(StringComparer.Ordinal).Count(),
+                list.Select(c => c.Day[..7]).Distinct(StringComparer.Ordinal).Count(),
                 list.Count,
                 total,
                 Math.Round(total / list.Count, 2),

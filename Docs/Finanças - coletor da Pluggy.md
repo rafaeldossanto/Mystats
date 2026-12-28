@@ -98,9 +98,22 @@ A Pluggy erra a categoria de alguns estabelecimentos e não tem como saber que u
 
 - a marcação fica em `finance_payee_rules`: o estabelecimento cifrado (`finance_payee_rules.payee`), a categoria certa (opcional) e se a cobrança é anual. O estabelecimento é o nome do lojista ou, sem ele, a descrição, comparados sem maiúsculas, acentos, números e pontuação (`Payees.Key`);
 - a categoria é trocada **na leitura** (`PayeeCategories`), para os gastos passados e os próximos, no app e no MCP. O que a Pluggy mandou continua gravado, e remover a marcação volta ao que era. Uma categoria como "Entre minhas contas" ou "Investimentos" também tira o lançamento do gasto;
+- assinatura: o dono diz que é, que não é ou deixa o Mystats decidir, e pode dar um nome, também cifrado (`finance_payee_rules.name`). Veja "O que é assinatura";
 - cobrança anual: `finance_recurring` mostra a cadência `annual`, a próxima cobrança um ano depois da última e um doze avos por mês;
-- **no app**: Finanças, "Corrigir gastos". O cartão some enquanto os valores estão ocultos;
+- **no app**: Finanças, "Corrigir gastos", ou no calendário de assinaturas da Visão geral, que pergunta sobre o que só parece assinatura. O cartão some enquanto os valores estão ocultos;
 - **no servidor**, enquanto o app não usa o banco de lá: `sudo mystats payee-rule` (`Docs/AWS.md`). O MCP continua só de leitura.
+
+## O que é assinatura
+
+O calendário da Visão geral e o `finance_recurring` do MCP usam a mesma lista (`SubscriptionQuery`, `SubscriptionRules`), e nada entra nela por suposição. Cada assinatura tem nome ("Assinatura Netflix") e o motivo (`SubscriptionSource`), nesta ordem:
+
+1. **o dono disse** (`Owner`): vale mais que tudo, e basta uma cobrança. Cobrança anual também entra aqui;
+2. **serviço conhecido** (`Service`): o nome está em `KnownServices`. O que só vende plano (Netflix, Spotify) entra na primeira cobrança; o que também vende avulso (Google, Apple) precisa voltar todo mês pelo mesmo valor; conta de operadora precisa voltar todo mês, e o valor pode variar. Uma categoria errada do banco não tira o serviço da lista, mas dinheiro enviado a alguém com o nome de um serviço é só dúvida;
+3. **o banco classifica como plano** (`Category`): streaming, internet, academia, e volta todo mês.
+
+O que só volta todo mês pelo mesmo valor fica em `ToConfirm`: a tela pergunta "É assinatura?" e ele não entra no total nem no calendário até o dono responder. Mercado, aluguel, impostos, roupa e afins nem são perguntados.
+
+O dia da cobrança é o que mais se repete. Quando o preço muda e o dia também, é outro plano, e passa a valer o dia novo. A análise de pagamentos recorrentes da Pluggy não é usada: ela também estima, pela frequência e pelo valor.
 
 ## Contrato `FinanceOverview` (T06)
 

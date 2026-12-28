@@ -42,8 +42,8 @@ public sealed class Prompts
         string which = checkedMonth is null ? "do mês atual (até hoje)" : $"do mês {checkedMonth}";
         string arg = checkedMonth is null ? "" : $" com month {checkedMonth}";
         return $"Faça a revisão financeira {which}. Use finance_spending{arg} agrupado por category e depois por merchant (compare ligado), " +
-            "finance_cashflow para entradas, gastos e sobra dos últimos meses, finance_recurring para assinaturas e cobranças fixas, e finance_overview para cartões e próximas faturas. " +
-            "Mostre: total gasto contra o período anterior, as categorias e estabelecimentos que mais pesaram e mais cresceram, quanto sobrou, as assinaturas ativas com o custo mensal, " +
+            "finance_cashflow para entradas, gastos e sobra dos últimos meses, finance_recurring para assinaturas (subscriptions, com o title de cada uma) e cobranças fixas (items), e finance_overview para cartões e próximas faturas. " +
+            "Mostre: total gasto contra o período anterior, as categorias e estabelecimentos que mais pesaram e mais cresceram, quanto sobrou, as assinaturas com o custo mensal, o que está em to_confirm como pergunta, " +
             "e as faturas que vencem. Termine com onde dá para economizar." + Closing;
     }
 

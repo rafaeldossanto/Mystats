@@ -50,6 +50,22 @@ public class PayeeRuleTests(MongoFixture mongo)
     }
 
     [Fact]
+    public async Task What_the_owner_calls_a_subscription_is_kept_and_encrypted()
+    {
+        await using TestHost host = await new TestHost(mongo).InitializedAsync();
+        var named = new PayeeRule(Provider, null, false, true, "Internet do Exemplo");
+        var refused = new PayeeRule("CLUBE EXEMPLO", null, false, false);
+        await host.PayeeRules.SaveAsync(named, Ct);
+        await host.PayeeRules.SaveAsync(refused, Ct);
+
+        Assert.Equal([refused, named], (await host.PayeeRules.GetAllAsync(Ct)).OrderBy(r => r.Payee, StringComparer.Ordinal));
+        List<BsonDocument> stored = await host.Database.Collection<BsonDocument>(CollectionNames.FinancePayeeRules)
+            .Find(FilterDefinition<BsonDocument>.Empty).ToListAsync(Ct);
+        Assert.All(stored, d => Assert.DoesNotContain("exemplo", d.ToJson(), StringComparison.OrdinalIgnoreCase));
+        Assert.StartsWith("v1:", stored.Single(d => d["subscription"].AsBoolean)["nameCipher"].AsString);
+    }
+
+    [Fact]
     public async Task A_rule_that_says_nothing_or_is_removed_is_gone()
     {
         await using TestHost host = await new TestHost(mongo).InitializedAsync();

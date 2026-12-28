@@ -35,6 +35,7 @@ public sealed class FinanceTools
     private readonly FieldReader _fields;
     private readonly PayeeCategories _payees;
     private readonly IPayeeRuleRepository _rules;
+    private readonly ISubscriptionQuery _subscriptions;
     private readonly TimeProvider _time;
 
     /// <summary>Creates the tools.</summary>
@@ -49,6 +50,7 @@ public sealed class FinanceTools
         FieldReader fields,
         PayeeCategories payees,
         IPayeeRuleRepository rules,
+        ISubscriptionQuery subscriptions,
         TimeProvider time)
     {
         _overview = overview;
@@ -61,6 +63,7 @@ public sealed class FinanceTools
         _fields = fields;
         _payees = payees;
         _rules = rules;
+        _subscriptions = subscriptions;
         _time = time;
     }
 
@@ -261,8 +264,10 @@ public sealed class FinanceTools
     [McpServerTool(Name = "finance_recurring", Title = "Gastos recorrentes e assinaturas", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description(
         SpendingNote +
-        "Encontra quem cobra todo mês (ou toda semana): assinaturas, contas fixas e hábitos. Para cada um: cadência, meses em que apareceu, valor médio, mínimo, máximo e último, " +
-        "a próxima cobrança esperada, a média por mês, se o valor é estável, se parece assinatura e se ainda está ativo. É uma estimativa pelos nomes das transações. " +
+        "subscriptions é a lista de assinaturas do app, para usar como está, com title (Assinatura Netflix), dia, valor e próxima cobrança; source diz de onde vem a certeza: " +
+        "owner (o dono disse), service (serviço conhecido) ou category (o banco classifica como plano). to_confirm só parece assinatura e não entra no total: pergunte ao dono, não suponha. " +
+        "items é quem cobra todo mês ou toda semana, também contas fixas e hábitos: cadência, meses em que apareceu, valor médio, mínimo, máximo e último, a próxima cobrança esperada, " +
+        "a média por mês, se o valor é estável, se ainda está ativo e, quando é assinatura, o title dela em subscription. " +
         "Quem o dono marcou como cobrança anual vem com cadência annual, a próxima cobrança um ano depois da última e a média por mês de um doze avos.")]
     public async Task<string> Recurring(
         [Description("Quantos meses olhar para trás, contando o atual, de 3 a 13. Padrão: 6.")] int? months = null,
@@ -296,10 +301,14 @@ public sealed class FinanceTools
         IReadOnlyList<RecurringCharge> found = FinanceAnalysis.Order(FinanceAnalysis
             .Recurring(charges.Where(c => period.Contains(c.Day) && !annual.Contains(FinanceAnalysis.PayeeKey(c.Label))), window, needed, todayKey)
             .Concat(FinanceAnalysis.Annual(charges, annual, todayKey)));
-        List<RecurringResult> items = found.Take(max).Select(r => new RecurringResult(r, FinanceCategories.Label(r.Category))).ToList();
-        decimal subscriptions = found.Where(r => r.LikelySubscription && r.Active).Sum(r => r.Cadence == "annual" ? r.MonthlyAverage : r.AverageAmount);
-        return McpJson.WriteFitted(items, found.Count > max || ledger.Truncated, (fitted, cut) =>
-            new RecurringListResult(period.From, period.To, subscriptions, fitted.Count, cut, fitted));
+        SubscriptionOverview subscriptions = await _subscriptions.GetAsync(cancellationToken).ConfigureAwait(false);
+        Dictionary<string, string> titles = Titles(subscriptions);
+        List<RecurringResult> items = found.Take(max)
+            .Select(r => new RecurringResult(r, FinanceCategories.Label(r.Category), titles.GetValueOrDefault(FinanceAnalysis.PayeeKey(r.Label))))
+            .ToList();
+        return McpJson.WriteFitted(items, found.Count > max || ledger.Truncated, (fitted, cut) => new RecurringListResult(
+            period.From, period.To, subscriptions.MonthlyTotal, subscriptions.Items.Select(s => new SubscriptionResult(s)).ToList(),
+            subscriptions.ToConfirm.Select(s => new DoubtResult(s)).ToList(), fitted.Count, cut, fitted));
     }
 
     /// <summary>Card bills.</summary>
@@ -593,18 +602,45 @@ public sealed class FinanceTools
     private sealed record RecurringResult(
         string Label, string? Category, string CategoryLabel, string Cadence, int MonthsSeen, int Charges, decimal AverageAmount, decimal MinAmount,
         decimal MaxAmount, decimal LastAmount, string FirstDay, string LastDay, string? NextExpectedDay, decimal MonthlyAverage, bool AmountStable,
-        bool LikelySubscription, bool Active)
+        string? Subscription, bool Active)
     {
-        public RecurringResult(RecurringCharge r, string categoryLabel)
+        public RecurringResult(RecurringCharge r, string categoryLabel, string? subscription)
             : this(
                 r.Label, r.Category, categoryLabel, r.Cadence, r.MonthsSeen, r.Charges, r.AverageAmount, r.MinAmount, r.MaxAmount, r.LastAmount,
-                r.FirstDay, r.LastDay, r.NextExpectedDay, r.MonthlyAverage, r.AmountStable, r.LikelySubscription, r.Active)
+                r.FirstDay, r.LastDay, r.NextExpectedDay, r.MonthlyAverage, r.AmountStable, subscription, r.Active)
         {
         }
     }
 
     private sealed record RecurringListResult(
-        string From, string To, decimal SubscriptionsMonthlyTotal, int Count, bool Truncated, IReadOnlyList<RecurringResult> Items);
+        string From, string To, decimal SubscriptionsMonthlyTotal, IReadOnlyList<SubscriptionResult> Subscriptions, IReadOnlyList<DoubtResult> ToConfirm,
+        int Count, bool Truncated, IReadOnlyList<RecurringResult> Items);
+
+    /// <summary>A subscription of the app's list, as an assistant reads it.</summary>
+    internal sealed record SubscriptionResult(
+        string Title, string Name, string Payee, SubscriptionSource Source, string CategoryLabel, bool Annual, int BillingDay, decimal Amount, decimal MonthlyAmount,
+        string LastDay, string NextExpectedDay)
+    {
+        public SubscriptionResult(Subscription s)
+            : this(
+                s.Title, s.Name, s.Payee, s.Source, FinanceCategories.Label(s.Category), s.Annual, s.BillingDay, s.Amount, s.MonthlyAmount, s.Charges[^1].Day, s.NextDay)
+        {
+        }
+    }
+
+    /// <summary>What only looks like a subscription. It has no title: nobody said it is one.</summary>
+    internal sealed record DoubtResult(string Payee, string CategoryLabel, int BillingDay, decimal Amount, string LastDay)
+    {
+        public DoubtResult(Subscription s)
+            : this(s.Payee, FinanceCategories.Label(s.Category), s.BillingDay, s.Amount, s.Charges[^1].Day)
+        {
+        }
+    }
+
+    /// <summary>What each payee's subscription is called, by the payee's key. Several plans of one payee come together.</summary>
+    internal static Dictionary<string, string> Titles(SubscriptionOverview subscriptions) => subscriptions.Items
+        .GroupBy(s => FinanceAnalysis.PayeeKey(s.Payee), StringComparer.Ordinal)
+        .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(s => s.Title).Distinct()), StringComparer.Ordinal);
 
     private sealed record BillResult(
         string BillId, string AccountId, string? Account, string DueDate, string? ClosingDate, decimal Total, decimal? MinimumPayment, FinanceBillStatus Status);

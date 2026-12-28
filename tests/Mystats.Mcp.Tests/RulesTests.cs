@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Mystats.Core.Collection;
+using Mystats.Core.Overview;
 using Mystats.Mcp.Tools;
 using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol;
@@ -124,6 +125,28 @@ public sealed class RulesTests
         Assert.True(found.LikelySubscription);
         Assert.True(found.Active);
         Assert.False(Assert.Single(FinanceAnalysis.Annual(plan, new HashSet<string> { "assinatura exemplo" }, "2027-02-01")).Active);
+    }
+
+    [Fact]
+    public void A_subscription_is_told_by_its_full_name_and_a_guess_has_none()
+    {
+        static IEnumerable<Charge> On(string label, decimal amount, string category, int day) =>
+            [new(label, $"2026-01-{day:00}", amount, category), new(label, $"2026-02-{day:00}", amount, category), new(label, $"2026-03-{day:00}", amount, category)];
+        SubscriptionOverview found = SubscriptionRules.Find(
+            [.. On("NETFLIX.COM", 44.90m, "Video streaming", 5), .. On("CLUBE EXEMPLO", 60m, "Leisure", 10)], [], "2026-03-20");
+
+        using JsonDocument subscription = JsonDocument.Parse(McpJson.Write(new FinanceTools.SubscriptionResult(Assert.Single(found.Items))));
+        Assert.Equal("Assinatura Netflix", subscription.RootElement.GetProperty("title").GetString());
+        Assert.Equal("service", subscription.RootElement.GetProperty("source").GetString());
+        Assert.Equal((5, 44.90m, "2026-04-05"), (
+            subscription.RootElement.GetProperty("billing_day").GetInt32(),
+            subscription.RootElement.GetProperty("amount").GetDecimal(),
+            subscription.RootElement.GetProperty("next_expected_day").GetString()));
+
+        using JsonDocument doubt = JsonDocument.Parse(McpJson.Write(new FinanceTools.DoubtResult(Assert.Single(found.ToConfirm))));
+        Assert.Equal("CLUBE EXEMPLO", doubt.RootElement.GetProperty("payee").GetString());
+        Assert.False(doubt.RootElement.TryGetProperty("title", out _));
+        Assert.Equal(new Dictionary<string, string> { ["netflix com"] = "Assinatura Netflix" }, FinanceTools.Titles(found));
     }
 
     [Theory]

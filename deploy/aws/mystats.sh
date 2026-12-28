@@ -8,7 +8,8 @@
 #   mystats check              the MCP answers through HTTPS (401 without a token is the expected answer)
 #   mystats check-token        asks for an MCP token (not shown) and says whether the server accepts it
 #   mystats payee-rule ...     says something about a payee, which it asks for: "set --category <name>" gives the right
-#                               category, "set --annual" marks a yearly charge, "remove" forgets both
+#                               category, "set --annual" marks a yearly charge, "set --subscription" or
+#                               "set --not-subscription" says whether it is one, "remove" forgets it all
 #   mystats down               stop everything (the database stays on the data volume)
 set -euo pipefail
 
@@ -16,7 +17,7 @@ BASE=/opt/mystats
 SRC="$BASE/src"
 CONFIG="$BASE/config"
 ENV_FILE="$CONFIG/.env"
-USAGE_LINES='2,12p'
+USAGE_LINES='2,13p'
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Run with sudo." >&2
@@ -165,7 +166,11 @@ case "$command" in
   payee-rule)
     # The name goes over the standard input: it is on no command line and is not printed.
     IFS= read -rp "Payee, as the app or the MCP shows it: " payee
-    printf '%s\n' "$payee" | compose exec -T worker dotnet Mystats.Worker.dll payee-rule "$@"
+    name=
+    case " $* " in
+      *" --subscription "*) IFS= read -rp "Name of the subscription (empty: the app's own): " name ;;
+    esac
+    printf '%s\n%s\n' "$payee" "$name" | compose exec -T worker dotnet Mystats.Worker.dll payee-rule "$@"
     ;;
   down)
     compose down

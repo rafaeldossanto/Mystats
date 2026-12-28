@@ -28,6 +28,9 @@ public sealed class PayeeRuleRepository : RepositoryBase<FinancePayeeRuleDocumen
     /// <summary>Encryption context of the payee field.</summary>
     public const string PayeeContext = "finance_payee_rules.payee";
 
+    /// <summary>Encryption context of the name field.</summary>
+    public const string NameContext = "finance_payee_rules.name";
+
     private readonly IFieldProtector _protector;
     private readonly TimeProvider _time;
 
@@ -56,7 +59,7 @@ public sealed class PayeeRuleRepository : RepositoryBase<FinancePayeeRuleDocumen
             throw new ArgumentException("A payee needs letters.", nameof(rule));
         }
 
-        if (rule.Category is null && !rule.Annual)
+        if (rule.SaysNothing)
         {
             await RemoveAsync(rule.Payee, cancellationToken).ConfigureAwait(false);
             return;
@@ -71,6 +74,8 @@ public sealed class PayeeRuleRepository : RepositoryBase<FinancePayeeRuleDocumen
                 PayeeCipher = _protector.Protect(rule.Payee.Trim(), PayeeContext),
                 Category = rule.Category,
                 Annual = rule.Annual,
+                Subscription = rule.Subscription,
+                NameCipher = string.IsNullOrWhiteSpace(rule.Name) ? null : _protector.Protect(rule.Name.Trim(), NameContext),
                 UpdatedAt = _time.GetUtcNow(),
             },
             cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -109,7 +114,12 @@ public sealed class PayeeRuleRepository : RepositoryBase<FinancePayeeRuleDocumen
         {
             try
             {
-                rules.Add((document.RuleId, new PayeeRule(_protector.Unprotect(document.PayeeCipher, PayeeContext), document.Category, document.Annual)));
+                rules.Add((document.RuleId, new PayeeRule(
+                    _protector.Unprotect(document.PayeeCipher, PayeeContext),
+                    document.Category,
+                    document.Annual,
+                    document.Subscription,
+                    document.NameCipher is null ? null : _protector.Unprotect(document.NameCipher, NameContext))));
             }
             catch (FieldProtectionException)
             {

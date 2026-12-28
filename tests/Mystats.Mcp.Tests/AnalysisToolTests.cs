@@ -253,20 +253,57 @@ public sealed class AnalysisToolTests(MongoFixture mongo)
             Assert.StartsWith(Seed.Streaming, streaming.GetProperty("label").GetString());
             Assert.Equal("monthly", streaming.GetProperty("cadence").GetString());
             Assert.Equal(4, streaming.GetProperty("months_seen").GetInt32());
-            Assert.True(streaming.GetProperty("likely_subscription").GetBoolean());
+            Assert.Equal("Assinatura Streaming Exemplo", streaming.GetProperty("subscription").GetString());
             Assert.True(streaming.GetProperty("active").GetBoolean());
             Assert.Equal("2026-04-05", streaming.GetProperty("next_expected_day").GetString());
             Assert.Equal("Streaming de vídeo", streaming.GetProperty("category_label").GetString());
             Assert.Equal(Seed.StreamingPrice, result.GetProperty("subscriptions_monthly_total").GetDecimal());
 
+            JsonElement subscription = Items(result, "subscriptions").Single();
+            Assert.Equal("Assinatura Streaming Exemplo", subscription.GetProperty("title").GetString());
+            Assert.Equal("category", subscription.GetProperty("source").GetString());
+            Assert.Equal(5, subscription.GetProperty("billing_day").GetInt32());
+            Assert.Equal(Seed.StreamingPrice, subscription.GetProperty("amount").GetDecimal());
+            Assert.Equal("2026-04-05", subscription.GetProperty("next_expected_day").GetString());
+            Assert.Empty(Items(result, "to_confirm"));
+
             JsonElement twoMonths = await McpHost.CallAsync(client, "finance_recurring", new { min_months = 2 });
             Assert.Equal(2, twoMonths.GetProperty("count").GetInt32());
             JsonElement market = Items(twoMonths).Single(r => r.GetProperty("label").GetString() == "Mercado Exemplo");
             Assert.False(market.GetProperty("amount_stable").GetBoolean());
-            Assert.False(market.GetProperty("likely_subscription").GetBoolean());
+            Assert.False(market.TryGetProperty("subscription", out JsonElement none) && none.ValueKind != JsonValueKind.Null);
 
             (bool isError, _) = await McpHost.CallRawAsync(client, "finance_recurring", new { months = 3, min_months = 5 });
             Assert.True(isError);
+        }
+    }
+
+    [Fact]
+    public async Task A_guess_is_only_a_subscription_after_the_owner_says_so()
+    {
+        (McpHost host, HttpClient client) = await StartAsync();
+        await using (host)
+        {
+            CancellationToken ct = TestContext.Current.CancellationToken;
+            await host.Repo<IFinanceTransactionRepository>().UpsertAsync(
+                new[] { "2026-01-10", "2026-02-10", "2026-03-10" }.Select(day => new FinanceTransactionData
+                {
+                    ProviderId = "tx-club-" + day, AccountId = "acc-2", Date = day, Amount = 60m, Direction = FinanceTransactionDirection.Out,
+                    Description = "CLUBE EXEMPLO", Category = "Leisure", Status = FinanceTransactionStatus.Posted,
+                }).ToList(), ct);
+
+            JsonElement before = await McpHost.CallAsync(client, "finance_recurring");
+            JsonElement doubt = Items(before, "to_confirm").Single();
+            Assert.Equal(("CLUBE EXEMPLO", 10, 60m), (doubt.GetProperty("payee").GetString(), doubt.GetProperty("billing_day").GetInt32(), doubt.GetProperty("amount").GetDecimal()));
+            Assert.Single(Items(before, "subscriptions"));
+            Assert.Equal(Seed.StreamingPrice, before.GetProperty("subscriptions_monthly_total").GetDecimal());
+
+            await host.Repo<IPayeeRuleRepository>().SaveAsync(new PayeeRule("Clube Exemplo", null, false, true, "Clube do Livro"), ct);
+            JsonElement after = await McpHost.CallAsync(client, "finance_recurring");
+            Assert.Empty(Items(after, "to_confirm"));
+            JsonElement club = Items(after, "subscriptions").Single(s => s.GetProperty("source").GetString() == "owner");
+            Assert.Equal("Assinatura Clube do Livro", club.GetProperty("title").GetString());
+            Assert.Equal(60m + Seed.StreamingPrice, after.GetProperty("subscriptions_monthly_total").GetDecimal());
         }
     }
 
