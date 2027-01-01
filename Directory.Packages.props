@@ -12,7 +12,7 @@
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
     <!-- MCP server -->
-    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
     <!-- Server vault -->
     <PackageVersion Include="AWSSDK.SecretsManager" Version="4.1.1.6" />
     <!-- App (WPF) -->
